@@ -168,9 +168,6 @@ struct CacheConfig {
     AddressParts split(Address address) const;
     // The first byte of the block with this tag in this set: split() in reverse.
     Address blockAddress(std::uint32_t tag, std::size_t setIndex) const;
-
-    // For example "64 B cache, 4 B blocks, 4-way set associative (4 sets x 4 ways)".
-    std::string describe() const;
 };
 
 // Byte-addressed backing store for one cache. Every byte starts as the low 8 bits of its own

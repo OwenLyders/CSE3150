@@ -37,7 +37,8 @@ int main(int argc, char* argv[]) {
     }
 
     const CacheConfig& config = options.config;
-    std::cout << "Cache:   " << config.describe() << "\n"
+    std::cout << "Cache:   " << config.cacheSize << " B, " << config.blockSize << " B blocks, " << config.numSets()
+              << " sets x " << config.associativity << " ways\n"
               << "Address: " << config.addressBits << " bits = " << config.tagBits() << " tag + "
               << config.indexBits() << " index + " << config.offsetBits() << " offset\n";
 

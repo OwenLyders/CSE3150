@@ -224,14 +224,11 @@ TEST(direct_mapped_and_fully_associative_shapes) {
     CHECK_EQ(direct.numSets(), 16);
     CHECK_EQ(direct.indexBits(), 4);
     CHECK_EQ(direct.tagBits(), 10);
-    CHECK(contains(direct.describe(), "direct-mapped"));
 
     const CacheConfig full = configWith(64, 4, 16);
     CHECK_EQ(full.numSets(), 1);
     CHECK_EQ(full.indexBits(), 0);
     CHECK_EQ(full.split(0x1A2E).tag, 0x1A2E >> 2);
-    CHECK(contains(full.describe(), "fully associative"));
-    CHECK(contains(CacheConfig{}.describe(), "4-way"));
 }
 
 TEST(rejects_impossible_sizes) {

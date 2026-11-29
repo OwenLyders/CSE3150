@@ -9,18 +9,10 @@ namespace {
 
 using std::to_string;
 
-bool isPowerOfTwo(std::size_t n) {
-    return n != 0 && (n & (n - 1)) == 0;
-}
-
 unsigned log2Exact(std::size_t n) {  // n is a power of two
     unsigned bits = 0;
     for (; n > 1; n >>= 1) ++bits;
     return bits;
-}
-
-std::string bytes(std::size_t n) {
-    return to_string(n) + " B";
 }
 
 const CacheConfig& validated(const CacheConfig& config) {
@@ -99,21 +91,15 @@ void CacheConfig::validate() const {
     auto require = [](bool ok, const std::string& problem) {
         if (!ok) throw std::invalid_argument(problem);
     };
-    require(addressBits >= 1 && addressBits <= kMaxAddressBits,
-            "address width must be 1 to " + to_string(kMaxAddressBits) + " bits (got " + to_string(addressBits) + ")");
-    require(isPowerOfTwo(blockSize), "block size must be a power of two (got " + to_string(blockSize) + ")");
-    require(isPowerOfTwo(cacheSize), "cache size must be a power of two (got " + to_string(cacheSize) + ")");
-    require(cacheSize <= kMaxCacheSize,
-            "cache size can be at most " + bytes(kMaxCacheSize) + " (got " + bytes(cacheSize) + ")");
-    require(isPowerOfTwo(associativity),
-            "associativity must be a power of two (got " + to_string(associativity) + ")");
-    require(blockSize <= cacheSize,
-            "block size (" + bytes(blockSize) + ") is larger than the cache (" + bytes(cacheSize) + ")");
-    require(associativity <= numBlocks(), "associativity (" + to_string(associativity) + " ways) is more than the " +
-                                              to_string(numBlocks()) + " blocks the cache holds");
-    require(2 * cacheSize <= memorySize(),
-            "main memory (" + bytes(memorySize()) + " with " + to_string(addressBits) +
-                "-bit addresses) must be at least twice the cache (" + bytes(cacheSize) + ")");
+    require(addressBits >= 1 && addressBits <= kMaxAddressBits, "address width must be 1 to 24 bits");
+    for (const auto& [name, n] : {std::pair{"block size", blockSize}, std::pair{"cache size", cacheSize},
+                                  std::pair{"associativity", associativity}}) {
+        require(n != 0 && (n & (n - 1)) == 0, name + (" must be a power of two (got " + to_string(n) + ")"));
+    }
+    require(cacheSize <= kMaxCacheSize, "cache size can be at most 64 KiB");
+    require(blockSize <= cacheSize, "block size is larger than the cache");
+    require(associativity <= numBlocks(), "associativity is more than the cache's " + to_string(numBlocks()) + " blocks");
+    require(2 * cacheSize <= memorySize(), "main memory must be at least twice the cache (raise --address-bits)");
 }
 
 unsigned CacheConfig::offsetBits() const {
@@ -135,14 +121,6 @@ AddressParts CacheConfig::split(Address address) const {
 Address CacheConfig::blockAddress(std::uint32_t tag, std::size_t setIndex) const {
     return (static_cast<Address>(tag) << (indexBits() + offsetBits())) |
            (static_cast<Address>(setIndex) << offsetBits());
-}
-
-std::string CacheConfig::describe() const {
-    std::string organization = to_string(associativity) + "-way set associative";
-    if (associativity == 1) organization = "direct-mapped";
-    else if (numSets() == 1) organization = "fully associative";
-    return bytes(cacheSize) + " cache, " + bytes(blockSize) + " blocks, " + organization + " (" +
-           to_string(numSets()) + " sets x " + to_string(associativity) + " ways)";
 }
 
 // ---- Cache ----

@@ -122,8 +122,6 @@ public:
     // Loads the TTF font at fontPath, or falls back to Allegro's small built-in font.
     explicit Renderer(const std::string& fontPath);
     ~Renderer();
-    Renderer(const Renderer&) = delete;
-    Renderer& operator=(const Renderer&) = delete;
 
     void draw(const App& app) const;
 
@@ -441,8 +439,6 @@ void Renderer::drawStats(const App& app, Box box) const {
 
 // ---- Window and keys ----
 
-const char* const kKeys = "Space step   P play/pause   Up/Down speed   R reset   T next trace   Esc quit";
-
 Command commandForKey(int keycode) {
     switch (keycode) {
         case ALLEGRO_KEY_SPACE: return Command::Step;
@@ -454,11 +450,6 @@ Command commandForKey(int keycode) {
         case ALLEGRO_KEY_ESCAPE: return Command::Quit;
         default: return Command::None;
     }
-}
-
-// Holding a key down repeats stepping and speed changes, nothing else.
-bool repeatsWhenHeld(Command command) {
-    return command == Command::Step || command == Command::Faster || command == Command::Slower;
 }
 
 void runWindow(ALLEGRO_DISPLAY* display, App& app, const Renderer& renderer) {
@@ -483,7 +474,9 @@ void runWindow(ALLEGRO_DISPLAY* display, App& app, const Renderer& renderer) {
             redraw = true;
         } else if (event.type == ALLEGRO_EVENT_KEY_CHAR) {
             const Command command = commandForKey(event.keyboard.keycode);
-            if (!event.keyboard.repeat || repeatsWhenHeld(command)) {
+            // Holding a key down repeats stepping and speed changes, nothing else.
+            if (!event.keyboard.repeat || command == Command::Step || command == Command::Faster ||
+                command == Command::Slower) {
                 running = app.handle(command);
                 redraw = true;
             }
@@ -513,7 +506,8 @@ int main(int argc, char* argv[]) {
             std::cout << "usage: cachesim_gui [options]\n\n"
                          "Steps through a trace one request at a time and shows a FIFO cache and an LRU cache\n"
                          "side by side. Starts on the first built-in trace unless you choose one.\n\n"
-                      << optionsHelp() << "\nKeys:\n  " << kKeys << "\n";
+                      << optionsHelp()
+                      << "\nKeys:\n  Space step   P play/pause   Up/Down speed   R reset   T next trace   Esc quit\n";
             return 0;
         }
         if (!Renderer::fits(options.config)) {

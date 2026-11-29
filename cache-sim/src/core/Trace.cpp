@@ -76,26 +76,19 @@ std::vector<MemRequest> TraceReader::parse(std::istream& in, const std::string& 
         if (words.empty()) continue;
 
         const std::string& op = words[0];
-        const bool isRead = (op == "R" || op == "r");
-        const bool isWrite = (op == "W" || op == "w");
-        if (!isRead && !isWrite) throw error("expected R or W, got '" + op + "'");
-        if (isRead && words.size() != 2) throw error("expected 'R <address>'");
-        if (isWrite && words.size() != 3) throw error("expected 'W <address> <byte>'");
-
+        const bool isWrite = op == "W" || op == "w";
+        if (!isWrite && op != "R" && op != "r") throw error("expected R or W, got '" + op + "'");
+        if (words.size() != (isWrite ? 3u : 2u)) {
+            throw error(isWrite ? "expected 'W <address> <byte>'" : "expected 'R <address>'");
+        }
         const std::optional<std::uint64_t> address = parseNumber(words[1]);
-        if (!address) throw error("'" + words[1] + "' is not an address (write it like 0x1A2E or 6702)");
-        if ((*address >> widthLimit) != 0) {
-            throw error("address " + words[1] + " does not fit in " + std::to_string(widthLimit) + " bits");
+        if (!address || (*address >> widthLimit) != 0) {
+            throw error("'" + words[1] + "' is not an address of at most " + std::to_string(widthLimit) + " bits");
         }
-        if (isRead) {
-            requests.push_back(MemRequest::read(static_cast<Address>(*address)));
-            continue;
-        }
-
-        const std::optional<std::uint64_t> value = parseNumber(words[2]);
-        if (!value) throw error("'" + words[2] + "' is not a byte value (write it like 0x7F or 127)");
-        if (*value > 0xFF) throw error("byte value " + words[2] + " is larger than 0xFF");
-        requests.push_back(MemRequest::write(static_cast<Address>(*address), static_cast<std::uint8_t>(*value)));
+        const std::optional<std::uint64_t> value = isWrite ? parseNumber(words[2]) : 0;
+        if (!value || *value > 0xFF) throw error("'" + words[2] + "' is not a byte value (0 to 0xFF)");
+        requests.push_back({isWrite ? Op::Write : Op::Read, static_cast<Address>(*address),
+                            static_cast<std::uint8_t>(*value)});
     }
     return requests;
 }
