@@ -1,12 +1,11 @@
+// Simulator and the command-line options.
 #include "TestFramework.h"
 
+#include "core/Options.h"
 #include "core/Simulator.h"
-#include "core/TraceGenerator.h"
-#include "core/TraceReader.h"
+#include "core/Trace.h"
 
-#include <stdexcept>
-#include <string>
-#include <vector>
+using testing::contains;
 
 namespace {
 
@@ -20,13 +19,22 @@ std::vector<MemRequest> sampleTrace(const std::string& name) {
     return TraceReader::load(std::string(CACHESIM_TRACE_DIR) + "/" + name, 16);
 }
 
+std::string errorFor(const std::vector<std::string>& args) {
+    return testing::thrownMessage([&] { parseOptions(args); });
+}
+
 }  // namespace
+
+// ---- Simulator ----
 
 TEST(runs_fifo_then_lru_by_default) {
     const Simulator sim(CacheConfig{}, reads({0x10}));
     CHECK_EQ(sim.cacheCount(), 2);
     CHECK_EQ(sim.cache(0).policyName(), "FIFO");
     CHECK_EQ(sim.cache(1).policyName(), "LRU");
+
+    Simulator lruOnly(CacheConfig{}, reads({0x10}), {PolicyKind::Lru});
+    CHECK_EQ(lruOnly.step().size(), 1);
 }
 
 TEST(step_sends_the_same_request_to_every_cache) {
@@ -44,14 +52,8 @@ TEST(step_sends_the_same_request_to_every_cache) {
     CHECK(second[0].hit);
     CHECK(second[1].hit);
     CHECK(sim.finished());
-}
-
-TEST(history_keeps_every_step) {
-    Simulator sim(CacheConfig{}, reads({0x00, 0x00, 0x10}));
-    sim.run();
-    CHECK_EQ(sim.history().size(), 3);
-    CHECK(!sim.history()[0][0].hit);
-    CHECK(sim.history()[1][0].hit);
+    CHECK_EQ(sim.history().size(), 2);  // history keeps every step
+    CHECK(!sim.history()[0][1].hit);
     CHECK(sim.history()[1][1].hit);
 }
 
@@ -154,29 +156,64 @@ TEST(step_after_the_end_throws) {
     sim.step();
     CHECK(sim.finished());
     CHECK_THROWS(sim.step(), std::logic_error);
+    CHECK(Simulator(CacheConfig{}, {}).finished());  // an empty trace
 }
 
-TEST(empty_trace_is_finished_from_the_start) {
-    const Simulator sim(CacheConfig{}, {});
-    CHECK(sim.finished());
-    CHECK_EQ(sim.position(), 0);
-}
-
-TEST(rejects_a_request_outside_memory) {
+TEST(rejects_bad_requests_configs_and_policy_lists) {
     const std::string message =
         testing::thrownMessage([] { (void)Simulator(CacheConfig{}, reads({0x10, 0x10000})); });
-    CHECK(message.find("request 2") != std::string::npos);
-}
+    CHECK(contains(message, "request 2"));
 
-TEST(rejects_invalid_config_and_empty_policy_list) {
     CacheConfig bad;
     bad.associativity = 3;
     CHECK_THROWS(Simulator(bad, reads({0x10})), std::invalid_argument);
     CHECK_THROWS(Simulator(CacheConfig{}, reads({0x10}), {}), std::invalid_argument);
 }
 
-TEST(can_run_a_single_policy) {
-    Simulator sim(CacheConfig{}, reads({0x10}), {PolicyKind::Lru});
-    CHECK_EQ(sim.cacheCount(), 1);
-    CHECK_EQ(sim.step().size(), 1);
+// ---- Options ----
+
+TEST(no_flags_gives_design_plan_defaults) {
+    const Options options = parseOptions({});
+    CHECK_EQ(options.config.cacheSize, 64);
+    CHECK_EQ(options.config.blockSize, 4);
+    CHECK_EQ(options.config.associativity, 4);
+    CHECK_EQ(options.config.addressBits, 16);
+    CHECK(!options.traceFile && !options.builtin && !options.showHelp);
+}
+
+TEST(reads_cache_settings_and_the_trace_choice) {
+    const Options options =
+        parseOptions({"--cache", "128", "--block", "8", "--ways", "0x2", "--address-bits", "12"});
+    CHECK_EQ(options.config.cacheSize, 128);
+    CHECK_EQ(options.config.blockSize, 8);
+    CHECK_EQ(options.config.associativity, 2);
+    CHECK_EQ(options.config.addressBits, 12);
+    CHECK_EQ(parseOptions({"--trace", "traces/example.trace"}).traceFile.value_or(""), "traces/example.trace");
+    CHECK_EQ(parseOptions({"--builtin", "hot-cold"}).builtin.value_or(""), "hot-cold");
+}
+
+TEST(help_flag) {
+    CHECK(parseOptions({"--help"}).showHelp);
+    CHECK(parseOptions({"-h"}).showHelp);
+    CHECK(contains(optionsHelp(), "--ways"));
+}
+
+TEST(rejects_unknown_flags_and_bad_values) {
+    CHECK(contains(errorFor({"--cahce", "64"}), "--cahce"));
+    CHECK(contains(errorFor({"--cache"}), "--cache"));  // no value
+    CHECK(contains(errorFor({"--ways", "four"}), "four"));
+    CHECK(contains(errorFor({"--cache", "-64"}), "-64"));
+    CHECK(!errorFor({"--address-bits", "4294967312"}).empty());  // must not wrap around to 16
+}
+
+TEST(rejects_invalid_cache_settings) {
+    CHECK(contains(errorFor({"--ways", "3"}), "power of two"));
+    CHECK(contains(errorFor({"--block", "128"}), "larger than the cache"));
+}
+
+TEST(rejects_a_bad_trace_choice) {
+    const std::string message = errorFor({"--builtin", "nope"});
+    CHECK(contains(message, "nope"));
+    CHECK(contains(message, "hot-cold"));  // lists the choices
+    CHECK(!errorFor({"--trace", "a.trace", "--builtin", "random"}).empty());
 }

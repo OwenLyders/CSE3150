@@ -1,15 +1,12 @@
 #pragma once
 
-#include "core/CacheConfig.h"
 #include "core/Options.h"
 #include "core/Simulator.h"
-#include "core/TraceGenerator.h"
+#include "core/Trace.h"
 
-#include <cstddef>
 #include <memory>
-#include <vector>
 
-// What the user can ask for. Input.cpp maps keys to these.
+// What the user can ask for. main.cpp maps keys to these.
 enum class Command { None, Step, TogglePlay, Faster, Slower, Reset, NextTrace, Quit };
 
 // The GUI's state, without any drawing: the traces it can show, a simulator for the current
@@ -26,9 +23,6 @@ public:
 
     // Moves playback forward by `seconds` of wall-clock time.
     void update(double seconds);
-
-    // Processes `count` requests right away (for the --steps flag).
-    void advance(std::size_t count);
 
     const Simulator& simulator() const { return *sim_; }
     const NamedTrace& trace() const { return traces_[traceIndex_]; }

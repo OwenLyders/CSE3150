@@ -1,13 +1,6 @@
 #pragma once
 
-#include "core/AccessResult.h"
 #include "core/Cache.h"
-#include "core/CacheConfig.h"
-#include "core/MemRequest.h"
-#include "core/PolicyFactory.h"
-
-#include <cstddef>
-#include <vector>
 
 // Replays one trace through one cache per policy, advancing them together so every policy
 // sees exactly the same requests. Each cache has its own copy of main memory.

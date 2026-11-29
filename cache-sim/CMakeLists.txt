@@ -20,55 +20,27 @@ function(cachesim_warnings target)
   endif()
 endfunction()
 
-# ---------------------------------------------------------------------------
-# Core library: everything under src/core. It has no graphics code, so the
-# command-line runner and the tests build without Allegro.
-# ---------------------------------------------------------------------------
+# Core library: no graphics code, so the command-line runner and the tests build without Allegro.
 add_library(cachesim_core STATIC
-  src/core/Cache.cpp
-  src/core/CacheConfig.cpp
-  src/core/Format.cpp
-  src/core/MainMemory.cpp
-  src/core/MemRequest.cpp
-  src/core/Options.cpp
-  src/core/PolicyFactory.cpp
-  src/core/ReplacementPolicy.cpp
-  src/core/Simulator.cpp
-  src/core/TraceGenerator.cpp
-  src/core/TraceReader.cpp
-)
+  src/core/Cache.cpp src/core/Options.cpp src/core/Simulator.cpp src/core/Trace.cpp src/core/Types.cpp)
 target_include_directories(cachesim_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 cachesim_warnings(cachesim_core)
 
-# ---------------------------------------------------------------------------
-# Command-line runner: prints the hit-rate table.
-# ---------------------------------------------------------------------------
 add_executable(cachesim_cli src/cli/main.cpp)
 target_link_libraries(cachesim_cli PRIVATE cachesim_core)
 cachesim_warnings(cachesim_cli)
 
-# ---------------------------------------------------------------------------
-# Tests: one file per area (tests/test_<area>.cpp), each registered with ctest.
-# To add an area, add its name to this list.
-# ---------------------------------------------------------------------------
+# Tests: tests/test_<area>.cpp, each area registered with ctest.
 enable_testing()
-set(CACHESIM_TEST_AREAS
-  format request config memory policies cache trace_reader trace_generator simulator options)
-set(test_sources tests/test_main.cpp)
-foreach(area IN LISTS CACHESIM_TEST_AREAS)
-  list(APPEND test_sources tests/test_${area}.cpp)
-endforeach()
-add_executable(cachesim_tests ${test_sources})
+add_executable(cachesim_tests tests/test_cache.cpp tests/test_trace.cpp tests/test_simulator.cpp)
 target_link_libraries(cachesim_tests PRIVATE cachesim_core)
 target_compile_definitions(cachesim_tests PRIVATE CACHESIM_TRACE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/traces")
 cachesim_warnings(cachesim_tests)
-foreach(area IN LISTS CACHESIM_TEST_AREAS)
+foreach(area cache trace simulator)
   add_test(NAME ${area} COMMAND cachesim_tests ${area})
 endforeach()
 
-# ---------------------------------------------------------------------------
-# GUI: needs Allegro 5 with the font, TTF, primitives and image addons.
-# ---------------------------------------------------------------------------
+# GUI: needs Allegro 5 with the font, TTF and primitives addons.
 if(CACHESIM_BUILD_GUI)
   set(allegro_libraries "")
 
@@ -76,7 +48,7 @@ if(CACHESIM_BUILD_GUI)
   find_package(PkgConfig QUIET)
   if(PkgConfig_FOUND)
     pkg_check_modules(ALLEGRO QUIET IMPORTED_TARGET allegro-5 allegro_main-5 allegro_font-5
-                      allegro_ttf-5 allegro_primitives-5 allegro_image-5)
+                      allegro_ttf-5 allegro_primitives-5)
     if(ALLEGRO_FOUND)
       set(allegro_libraries PkgConfig::ALLEGRO)
     endif()
@@ -87,7 +59,7 @@ if(CACHESIM_BUILD_GUI)
   if(NOT allegro_libraries)
     find_package(Allegro CONFIG QUIET)
     set(wanted_targets Allegro::allegro Allegro::allegro_main Allegro::allegro_font
-                       Allegro::allegro_ttf Allegro::allegro_primitives Allegro::allegro_image)
+                       Allegro::allegro_ttf Allegro::allegro_primitives)
     set(have_all_targets ${Allegro_FOUND})
     foreach(target IN LISTS wanted_targets)
       if(NOT TARGET ${target})
@@ -114,7 +86,7 @@ if(CACHESIM_BUILD_GUI)
   endif()
 
   if(allegro_libraries)
-    add_executable(cachesim_gui src/gui/main.cpp src/gui/App.cpp src/gui/Input.cpp src/gui/Renderer.cpp)
+    add_executable(cachesim_gui src/gui/main.cpp src/gui/App.cpp src/gui/Renderer.cpp)
     target_link_libraries(cachesim_gui PRIVATE cachesim_core ${allegro_libraries})
     target_compile_definitions(cachesim_gui PRIVATE CACHESIM_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
     cachesim_warnings(cachesim_gui)

@@ -1,10 +1,8 @@
 #pragma once
 
-#include "core/CacheConfig.h"
+#include "core/Cache.h"
 
 #include <optional>
-#include <string>
-#include <vector>
 
 // Command-line settings shared by the GUI and the command-line runner, for example
 // --cache 64 --block 4 --ways 4 --builtin hot-cold

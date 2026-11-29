@@ -5,15 +5,14 @@
 //   cachesim_cli --builtin hot-cold --ways 2
 //   cachesim_cli --trace traces/lru-wins.trace
 
-#include "core/Format.h"
 #include "core/Options.h"
 #include "core/Simulator.h"
-#include "core/TraceGenerator.h"
-#include "core/TraceReader.h"
+#include "core/Trace.h"
 
 #include <iomanip>
 #include <iostream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -86,10 +85,10 @@ int main(int argc, char* argv[]) {
         if (options.traceFile) {
             traces.push_back({*options.traceFile, "trace file",
                               TraceReader::load(*options.traceFile, options.config.addressBits)});
-        } else if (options.builtin) {
-            traces.push_back(*TraceGenerator(options.config).builtin(*options.builtin));
         } else {
-            traces = TraceGenerator(options.config).builtins();
+            for (NamedTrace& trace : TraceGenerator(options.config).builtins()) {
+                if (!options.builtin || trace.name == *options.builtin) traces.push_back(std::move(trace));
+            }
         }
     } catch (const std::exception& error) {
         std::cerr << "cachesim_cli: " << error.what() << "\n";

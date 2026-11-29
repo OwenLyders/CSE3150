@@ -1,7 +1,6 @@
 #include "core/Options.h"
 
-#include "core/Format.h"
-#include "core/TraceGenerator.h"
+#include "core/Trace.h"
 
 #include <algorithm>
 #include <limits>
@@ -27,22 +26,13 @@ std::string joined(const std::vector<std::string>& words) {
 Options parseOptions(const std::vector<std::string>& args) {
     Options options;
     for (std::size_t i = 0; i < args.size(); ++i) {
-        // Accept both "--cache 64" and "--cache=64".
-        std::string flag = args[i];
-        std::optional<std::string> attachedValue;
-        const std::size_t equals = flag.find('=');
-        if (flag.rfind("--", 0) == 0 && equals != std::string::npos) {
-            attachedValue = flag.substr(equals + 1);
-            flag = flag.substr(0, equals);
-        }
-
+        const std::string flag = args[i];
         if (flag == "-h" || flag == "--help") {
             options.showHelp = true;
             return options;
         }
 
         auto value = [&]() -> std::string {
-            if (attachedValue) return *attachedValue;
             if (i + 1 >= args.size()) throw std::invalid_argument(flag + " needs a value");
             return args[++i];
         };
@@ -62,7 +52,7 @@ Options parseOptions(const std::vector<std::string>& args) {
         } else if (flag == "--builtin") {
             options.builtin = value();
         } else {
-            throw std::invalid_argument("unknown option '" + args[i] + "'");
+            throw std::invalid_argument("unknown option '" + flag + "'");
         }
     }
 

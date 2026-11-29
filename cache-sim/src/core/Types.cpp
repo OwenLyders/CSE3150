@@ -1,8 +1,18 @@
-#include "core/Format.h"
+#include "core/Types.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <limits>
+#include <ostream>
+
+std::string toString(const MemRequest& request) {
+    if (request.op == Op::Read) return "R " + hex(request.address, 4);
+    return "W " + hex(request.address, 4) + " " + hex(request.value, 2);
+}
+
+std::ostream& operator<<(std::ostream& out, const MemRequest& request) {
+    return out << toString(request);
+}
 
 std::string hexDigits(std::uint64_t value, int minDigits) {
     char buffer[32];
@@ -33,18 +43,6 @@ std::string percent(double ratio) {
     return buffer;
 }
 
-namespace {
-
-// 0-15 for a hex digit character, or -1.
-int digitValue(char c) {
-    if (c >= '0' && c <= '9') return c - '0';
-    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-    return -1;
-}
-
-}  // namespace
-
 std::optional<std::uint64_t> parseNumber(const std::string& text) {
     std::uint64_t base = 10;
     std::size_t start = 0;
@@ -52,15 +50,19 @@ std::optional<std::uint64_t> parseNumber(const std::string& text) {
         base = 16;
         start = 2;
     }
-    if (start >= text.size()) return std::nullopt;  // empty
+    if (start >= text.size()) return std::nullopt;
 
     const std::uint64_t max = std::numeric_limits<std::uint64_t>::max();
     std::uint64_t value = 0;
     for (std::size_t i = start; i < text.size(); ++i) {
-        const int digit = digitValue(text[i]);
-        if (digit < 0 || static_cast<std::uint64_t>(digit) >= base) return std::nullopt;
-        if (value > (max - static_cast<std::uint64_t>(digit)) / base) return std::nullopt;  // overflow
-        value = value * base + static_cast<std::uint64_t>(digit);
+        const char c = text[i];
+        std::uint64_t digit = 16;  // not a digit
+        if (c >= '0' && c <= '9') digit = static_cast<std::uint64_t>(c - '0');
+        if (c >= 'a' && c <= 'f') digit = static_cast<std::uint64_t>(c - 'a' + 10);
+        if (c >= 'A' && c <= 'F') digit = static_cast<std::uint64_t>(c - 'A' + 10);
+        if (digit >= base) return std::nullopt;
+        if (value > (max - digit) / base) return std::nullopt;  // would overflow
+        value = value * base + digit;
     }
     return value;
 }

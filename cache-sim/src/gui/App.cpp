@@ -1,7 +1,5 @@
 #include "App.h"
 
-#include "core/TraceReader.h"
-
 #include <algorithm>
 #include <string>
 #include <utility>
@@ -83,10 +81,6 @@ void App::update(double seconds) {
         untilNextStep_ += 1.0 / stepsPerSecond();
     }
     if (sim_->finished()) playing_ = false;
-}
-
-void App::advance(std::size_t count) {
-    for (std::size_t i = 0; i < count && !sim_->finished(); ++i) stepOnce();
 }
 
 double App::stepsPerSecond() const {

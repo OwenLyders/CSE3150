@@ -1,7 +1,5 @@
 #include "Renderer.h"
 
-#include "core/Format.h"
-
 #include <allegro5/allegro.h>
 #include <allegro5/allegro_primitives.h>
 #include <allegro5/allegro_ttf.h>
@@ -13,10 +11,6 @@
 #include <vector>
 
 namespace {
-
-// ---------------------------------------------------------------------------
-// Colors
-// ---------------------------------------------------------------------------
 
 ALLEGRO_COLOR rgb(unsigned hex) {
     return al_map_rgb(static_cast<unsigned char>(hex >> 16), static_cast<unsigned char>(hex >> 8),
@@ -53,10 +47,6 @@ const Palette& palette() {
     static const Palette colors;  // made on first use, which is after al_init()
     return colors;
 }
-
-// ---------------------------------------------------------------------------
-// Drawing helpers
-// ---------------------------------------------------------------------------
 
 float toFloat(std::size_t n) {
     return static_cast<float>(n);
@@ -146,10 +136,6 @@ std::string speedText(double stepsPerSecond) {
     return out.str();
 }
 
-// ---------------------------------------------------------------------------
-// What to highlight
-// ---------------------------------------------------------------------------
-
 // The request that the top bar describes and the grids light up: the one just processed or,
 // before the first step, the one about to be processed.
 struct Focus {
@@ -176,10 +162,6 @@ float flashStrength(const App& app) {
 }
 
 }  // namespace
-
-// ---------------------------------------------------------------------------
-// Renderer
-// ---------------------------------------------------------------------------
 
 Renderer::Renderer(const std::string& fontPath) {
     small_ = al_load_ttf_font(fontPath.c_str(), 12, 0);
