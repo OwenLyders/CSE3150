@@ -1,7 +1,6 @@
 #pragma once
 
 #include "core/Cache.h"
-#include "core/Types.h"
 
 #include <iosfwd>
 #include <stdexcept>

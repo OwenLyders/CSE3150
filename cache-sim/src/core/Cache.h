@@ -1,9 +1,152 @@
 #pragma once
 
-#include "core/Policy.h"
-#include "core/Types.h"
-
+#include <algorithm>
+#include <cstdint>
+#include <iosfwd>
 #include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+// The cache model: the value types everything shares, the replacement policies, the cache
+// settings, main memory and the cache itself.
+
+using Address = std::uint32_t;  // wide enough for any address width CacheConfig allows
+
+enum class Op { Read, Write };
+
+// One entry in a trace: read one byte, or write one byte.
+struct MemRequest {
+    Op op = Op::Read;
+    Address address = 0;
+    std::uint8_t value = 0;  // the byte to store; ignored for reads
+
+    static MemRequest read(Address address) { return {Op::Read, address, 0}; }
+    static MemRequest write(Address address, std::uint8_t value) { return {Op::Write, address, value}; }
+};
+
+inline bool operator==(const MemRequest& a, const MemRequest& b) {
+    return a.op == b.op && a.address == b.address && a.value == b.value;
+}
+inline bool operator!=(const MemRequest& a, const MemRequest& b) { return !(a == b); }
+
+// The request in trace-file syntax: "R 0x1A2E" or "W 0x1A30 0x7F".
+std::string toString(const MemRequest& request);
+std::ostream& operator<<(std::ostream& out, const MemRequest& request);
+
+// One line (way) in a set.
+struct CacheLine {
+    bool valid = false;
+    bool dirty = false;              // written since it was loaded, so eviction must write it back
+    std::uint32_t tag = 0;
+    std::uint64_t stamp = 0;         // set by the replacement policy; the smallest stamp is evicted
+    std::vector<std::uint8_t> data;  // the block's bytes
+};
+
+// What one request did in one cache.
+struct AccessResult {
+    bool hit = false;
+    std::size_t setIndex = 0;
+    std::size_t way = 0;                      // the line that was hit or filled
+    std::uint32_t tag = 0;
+    std::size_t offset = 0;
+    std::uint8_t value = 0;                   // the byte read, or the byte written
+    std::optional<std::uint32_t> evictedTag;  // set when the miss pushed out a valid block
+    bool wroteBack = false;                   // that block was dirty and went back to memory
+};
+
+// Running counters for one cache.
+struct CacheStats {
+    std::size_t accesses = 0;
+    std::size_t hits = 0;
+    std::size_t misses = 0;
+    std::size_t evictions = 0;   // misses that pushed out a valid block
+    std::size_t writeBacks = 0;  // evictions of dirty blocks
+
+    double hitRate() const {
+        return accesses == 0 ? 0.0 : static_cast<double>(hits) / static_cast<double>(accesses);
+    }
+};
+
+// Upper-case hex, zero-padded to at least minDigits: hexDigits(0x2E, 4) == "002E".
+std::string hexDigits(std::uint64_t value, int minDigits = 1);
+// The same with a 0x prefix: hex(0x1A2E, 4) == "0x1A2E".
+std::string hex(std::uint64_t value, int minDigits = 1);
+// How many hex digits a field `bits` wide needs (at least 1): hexWidth(12) == 3.
+int hexWidth(unsigned bits);
+// The low `bits` bits, most significant first: binary(5, 4) == "0101".
+std::string binary(std::uint64_t value, unsigned bits);
+// A ratio as a percentage: percent(1.0 / 3) == "33.3%".
+std::string percent(double ratio);
+// Parses "0x1A2E" or "6702". Nothing for anything else: signs, spaces, empty, over 64 bits.
+std::optional<std::uint64_t> parseNumber(const std::string& text);
+
+// Decides which line to evict when a set is full.
+//
+// The cache calls onLoad() after it puts a new block in a line, onHit() when a request finds
+// its block already cached, and chooseVictim() when a miss finds every line in the set valid.
+//
+// FIFO and LRU both stamp lines and evict the smallest stamp; they differ only in whether a
+// hit refreshes the stamp. A policy that works differently can keep its own state instead.
+class ReplacementPolicy {
+public:
+    virtual ~ReplacementPolicy() = default;
+
+    virtual std::string name() const = 0;
+    virtual void onLoad(CacheLine& line) = 0;
+    virtual void onHit(CacheLine& line) = 0;
+
+    // Const because the GUI also calls it, to outline the next victim.
+    virtual std::size_t chooseVictim(const std::vector<CacheLine>& set) const = 0;
+
+protected:
+    std::uint64_t nextStamp() { return ++clock_; }  // 1, 2, 3, ...
+
+    static std::size_t lineWithSmallestStamp(const std::vector<CacheLine>& set) {
+        std::size_t oldest = 0;
+        for (std::size_t way = 1; way < set.size(); ++way) {
+            if (set[way].stamp < set[oldest].stamp) oldest = way;
+        }
+        return oldest;
+    }
+
+private:
+    std::uint64_t clock_ = 0;
+};
+
+// First in, first out: evicts the block loaded earliest. Hits don't count.
+class FifoPolicy : public ReplacementPolicy {
+public:
+    std::string name() const override { return "FIFO"; }
+    void onLoad(CacheLine& line) override { line.stamp = nextStamp(); }
+    void onHit(CacheLine&) override {}
+    std::size_t chooseVictim(const std::vector<CacheLine>& set) const override {
+        return lineWithSmallestStamp(set);
+    }
+};
+
+// Least recently used: FifoPolicy, except that a hit re-stamps the line.
+class LruPolicy : public ReplacementPolicy {
+public:
+    std::string name() const override { return "LRU"; }
+    void onLoad(CacheLine& line) override { line.stamp = nextStamp(); }
+    void onHit(CacheLine& line) override { line.stamp = nextStamp(); }
+    std::size_t chooseVictim(const std::vector<CacheLine>& set) const override {
+        return lineWithSmallestStamp(set);
+    }
+};
+
+// To add a policy: write a class like FifoPolicy, add a value here and a case below.
+enum class PolicyKind { Fifo, Lru };
+
+inline std::unique_ptr<ReplacementPolicy> makePolicy(PolicyKind kind) {
+    switch (kind) {
+        case PolicyKind::Fifo: return std::make_unique<FifoPolicy>();
+        case PolicyKind::Lru: return std::make_unique<LruPolicy>();
+    }
+    throw std::invalid_argument("unknown policy kind");
+}
 
 // Where an address lands in the cache:  | tag | set index | offset |
 struct AddressParts {
@@ -47,21 +190,25 @@ struct CacheConfig {
 };
 
 // Byte-addressed backing store for one cache. Every byte starts as the low 8 bits of its own
-// address (0x1A2E holds 0x2E), so a loaded block shows where it came from.
+// address (0x1A2E holds 0x2E), so a loaded block shows where it came from. Reading or
+// writing outside memory throws std::out_of_range.
 class MainMemory {
 public:
-    explicit MainMemory(std::size_t sizeBytes);
-
+    explicit MainMemory(std::size_t size) : bytes_(size) {
+        for (std::size_t i = 0; i < size; ++i) bytes_[i] = static_cast<std::uint8_t>(i);
+    }
     std::size_t size() const { return bytes_.size(); }
-
-    // All three throw std::out_of_range if any byte is outside memory.
-    std::uint8_t readByte(Address address) const;
-    std::vector<std::uint8_t> readBlock(Address start, std::size_t length) const;
-    void writeBlock(Address start, const std::vector<std::uint8_t>& bytes);
+    std::uint8_t readByte(Address address) const { return bytes_.at(address); }
+    std::vector<std::uint8_t> readBlock(Address start, std::size_t length) const {
+        (void)bytes_.at(start + length - 1);  // range check
+        return {bytes_.begin() + start, bytes_.begin() + start + static_cast<std::ptrdiff_t>(length)};
+    }
+    void writeBlock(Address start, const std::vector<std::uint8_t>& block) {
+        (void)bytes_.at(start + block.size() - 1);  // range check
+        std::copy(block.begin(), block.end(), bytes_.begin() + start);
+    }
 
 private:
-    void checkRange(Address start, std::size_t length) const;
-
     std::vector<std::uint8_t> bytes_;
 };
 

@@ -5,7 +5,6 @@
 //   cachesim_cli --builtin hot-cold --ways 2
 //   cachesim_cli --trace traces/lru-wins.trace
 
-#include "core/Options.h"
 #include "core/Simulator.h"
 #include "core/Trace.h"
 

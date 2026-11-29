@@ -81,7 +81,6 @@ Sample files in `traces/` (run them with the default settings):
 
 | File | Shows |
 |---|---|
-| `example.trace` | the example from the design plan |
 | `lru-wins.trace` | the plan's worked example on a 4-way set: FIFO 1 hit, LRU 2 hits |
 | `fifo-wins.trace` | LRU doesn't always win: FIFO 4 hits, LRU 1 hit |
 | `write-back.trace` | a dirty block written back on eviction, then read back from memory |
@@ -102,15 +101,12 @@ The small loop's 87.5% is 16 cold misses out of 128 requests; after warm-up it n
 
 ```
 src/core/   no graphics code; the CLI, GUI and tests all build on it
-  Types      MemRequest, CacheLine, AccessResult, CacheStats, text helpers
-  Policy.h   ReplacementPolicy (abstract), FifoPolicy, LruPolicy, makePolicy()
-  Cache      CacheConfig, MainMemory, Cache
-  Trace      TraceReader (files), TraceGenerator (the five built-ins)
-  Simulator.h  one trace, one cache per policy: step(), run(), reset()
-  Options    the command-line flags both programs share
+  Cache        MemRequest, the policies (FIFO, LRU), CacheConfig, MainMemory, Cache
+  Trace        TraceReader (files), TraceGenerator (the five built-ins)
+  Simulator.h  one trace, one cache per policy: step(), run(), reset(); the command-line flags
 src/cli/    main.cpp
-src/gui/    main.cpp (window and keys), App.h (playback state), Renderer (drawing)
-tests/      test_cache.cpp, test_trace.cpp, test_simulator.cpp, TestFramework.h
+src/gui/    main.cpp: App (playback state), Renderer (drawing), the window and keys
+tests/      tests.cpp
 traces/     sample .trace files
 assets/     JetBrains Mono font (SIL Open Font License, see JetBrainsMono-OFL.txt)
 ```
@@ -129,22 +125,17 @@ FIFO and LRU differ by one line: both stamp a line from a counter when a block i
 evict the smallest stamp, but only `LruPolicy::onHit` re-stamps the line. Each cache has its
 own copy of main memory, so one policy's write-backs never change what the other loads.
 
-To add a third policy, write a class like `FifoPolicy` in `Policy.h`, add a value to
+To add a third policy, write a class like `FifoPolicy` in `Cache.h`, add a value to
 `PolicyKind` and a case to `makePolicy()`, and pass it to the `Simulator`. The CLI prints one
 row per policy and the GUI draws one grid per policy.
 
 ## Tests
 
-`ctest --test-dir build` (or `./build/cachesim_tests`) runs every test. They cover each test
-in the design plan:
-
-| Plan test | Where |
-|---|---|
-| Address split, config validation, load then hit, write-back | `test_cache.cpp` |
-| FIFO and LRU sequences (A B C A D A on 3 lines), FIFO ahead (A B A C B on 2 lines) | `test_cache.cpp` |
-| Direct-mapped: FIFO and LRU identical on a random trace | `test_simulator.cpp` |
-| Counters: hits + misses = accesses on every trace | `test_simulator.cpp` |
-| Trace parsing and line numbers | `test_trace.cpp` |
+`ctest --test-dir build` (or `./build/cachesim_tests`) runs the tests in `tests/tests.cpp`.
+They cover each test in the design plan: the address split, config validation, load then hit,
+write-back, the FIFO and LRU sequences (A B C A D A on 3 lines, and A B A C B on 2 lines where
+FIFO wins), direct-mapped FIFO and LRU behaving identically, hits + misses = accesses on every
+trace, and trace parsing with line numbers.
 
 The plan's manual check, "the GUI and CLI report the same counts": run
 `cachesim_gui --trace traces/lru-wins.trace` to the end and compare the bottom bar with
