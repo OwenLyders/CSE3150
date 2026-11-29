@@ -3,16 +3,15 @@
 #include "core/Trace.h"
 
 #include <algorithm>
-#include <limits>
 #include <stdexcept>
 
 namespace {
 
-std::uint64_t wholeNumber(const std::string& flag, const std::string& text, std::uint64_t max) {
+std::size_t number(const std::string& flag, const std::string& text) {
     const std::optional<std::uint64_t> value = parseNumber(text);
     if (!value) throw std::invalid_argument(flag + " needs a whole number, got '" + text + "'");
-    if (*value > max) throw std::invalid_argument(flag + " value " + text + " is too large");
-    return *value;
+    if (*value > (1u << 30)) throw std::invalid_argument(flag + " value " + text + " is too large");
+    return static_cast<std::size_t>(*value);
 }
 
 std::string joined(const std::vector<std::string>& words) {
@@ -25,48 +24,28 @@ std::string joined(const std::vector<std::string>& words) {
 
 Options parseOptions(const std::vector<std::string>& args) {
     Options options;
-    for (std::size_t i = 0; i < args.size(); ++i) {
-        const std::string flag = args[i];
+    for (std::size_t i = 0; i < args.size(); i += 2) {
+        const std::string& flag = args[i];
         if (flag == "-h" || flag == "--help") {
             options.showHelp = true;
             return options;
         }
-
-        auto value = [&]() -> std::string {
-            if (i + 1 >= args.size()) throw std::invalid_argument(flag + " needs a value");
-            return args[++i];
-        };
-
-        // Reject anything size_t can't hold (on a 32-bit build, 2^32 + 64 must not become 64).
-        const std::uint64_t maxSize = std::numeric_limits<std::size_t>::max();
-        if (flag == "--cache") {
-            options.config.cacheSize = static_cast<std::size_t>(wholeNumber(flag, value(), maxSize));
-        } else if (flag == "--block") {
-            options.config.blockSize = static_cast<std::size_t>(wholeNumber(flag, value(), maxSize));
-        } else if (flag == "--ways") {
-            options.config.associativity = static_cast<std::size_t>(wholeNumber(flag, value(), maxSize));
-        } else if (flag == "--address-bits") {
-            options.config.addressBits = static_cast<unsigned>(wholeNumber(flag, value(), 64));
-        } else if (flag == "--trace") {
-            options.traceFile = value();
-        } else if (flag == "--builtin") {
-            options.builtin = value();
-        } else {
-            throw std::invalid_argument("unknown option '" + flag + "'");
-        }
+        if (i + 1 >= args.size()) throw std::invalid_argument(flag + " needs a value");
+        const std::string& value = args[i + 1];
+        if (flag == "--cache") options.config.cacheSize = number(flag, value);
+        else if (flag == "--block") options.config.blockSize = number(flag, value);
+        else if (flag == "--ways") options.config.associativity = number(flag, value);
+        else if (flag == "--address-bits") options.config.addressBits = static_cast<unsigned>(number(flag, value));
+        else if (flag == "--trace") options.traceFile = value;
+        else if (flag == "--builtin") options.builtin = value;
+        else throw std::invalid_argument("unknown option '" + flag + "'");
     }
-
     options.config.validate();
 
-    if (options.traceFile && options.builtin) {
-        throw std::invalid_argument("use either --trace or --builtin, not both");
-    }
-    if (options.builtin) {
-        const std::vector<std::string> names = TraceGenerator::builtinNames();
-        if (std::find(names.begin(), names.end(), *options.builtin) == names.end()) {
-            throw std::invalid_argument("unknown built-in trace '" + *options.builtin + "' (choose from " +
-                                        joined(names) + ")");
-        }
+    const std::vector<std::string> names = TraceGenerator::builtinNames();
+    if (options.traceFile && options.builtin) throw std::invalid_argument("use either --trace or --builtin, not both");
+    if (options.builtin && std::find(names.begin(), names.end(), *options.builtin) == names.end()) {
+        throw std::invalid_argument("unknown built-in trace '" + *options.builtin + "' (choose from " + joined(names) + ")");
     }
     return options;
 }

@@ -15,7 +15,6 @@
 
 namespace {
 
-const char* const kFontFile = "JetBrainsMono-Regular.ttf";
 const char* const kKeys = "Space step   P play/pause   Up/Down speed   R reset   T next trace   Esc quit";
 
 Command commandForKey(int keycode) {
@@ -34,26 +33,6 @@ Command commandForKey(int keycode) {
 // Holding a key down repeats stepping and speed changes, nothing else.
 bool repeatsWhenHeld(Command command) {
     return command == Command::Step || command == Command::Faster || command == Command::Slower;
-}
-
-// The font ships in assets/. Look in the source tree, then the current folder, then next to
-// the executable.
-std::string findFont() {
-    std::vector<std::string> candidates;
-#ifdef CACHESIM_ASSET_DIR
-    candidates.push_back(std::string(CACHESIM_ASSET_DIR) + "/" + kFontFile);
-#endif
-    candidates.push_back(std::string("assets/") + kFontFile);
-    if (ALLEGRO_PATH* path = al_get_standard_path(ALLEGRO_RESOURCES_PATH)) {
-        al_append_path_component(path, "assets");
-        al_set_path_filename(path, kFontFile);
-        candidates.push_back(al_path_cstr(path, ALLEGRO_NATIVE_PATH_SEP));
-        al_destroy_path(path);
-    }
-    for (const std::string& candidate : candidates) {
-        if (al_filename_exists(candidate.c_str())) return candidate;
-    }
-    return candidates.front();
 }
 
 void runWindow(ALLEGRO_DISPLAY* display, App& app, const Renderer& renderer) {
@@ -111,9 +90,9 @@ int main(int argc, char* argv[]) {
                       << optionsHelp() << "\nKeys:\n  " << kKeys << "\n";
             return 0;
         }
-        if (options.config.associativity > Renderer::kMaxWays) {
-            throw std::invalid_argument("the cache grids fit at most " + std::to_string(Renderer::kMaxWays) +
-                                        " ways; cachesim_cli handles any setting");
+        if (!Renderer::fits(options.config)) {
+            throw std::invalid_argument("this cache is too big to draw (try 32 blocks or fewer); cachesim_cli "
+                                        "handles any setting");
         }
         app = std::make_unique<App>(options);
     } catch (const std::exception& error) {
@@ -143,10 +122,7 @@ int main(int argc, char* argv[]) {
     al_use_transform(&transform);
 
     {
-        const Renderer renderer(findFont());
-        if (renderer.usingFallbackFont()) {
-            std::cerr << "cachesim_gui: could not load assets/" << kFontFile << "; using Allegro's built-in font\n";
-        }
+        const Renderer renderer(std::string(CACHESIM_ASSET_DIR) + "/JetBrainsMono-Regular.ttf");
         runWindow(display, *app, renderer);
     }  // the renderer frees its fonts here, while the display still exists
 

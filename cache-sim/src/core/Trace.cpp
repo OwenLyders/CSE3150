@@ -1,7 +1,6 @@
 #include "core/Trace.h"
 
 #include <algorithm>
-#include <filesystem>
 #include <fstream>
 #include <random>
 #include <sstream>
@@ -54,14 +53,7 @@ std::size_t traceLength(std::size_t perUnit, std::size_t units) {
 
 // ---- TraceReader ----
 
-TraceError::TraceError(const std::string& source, std::size_t line, const std::string& problem)
-    : std::runtime_error(source + ":" + std::to_string(line) + ": " + problem), line_(line) {}
-
 std::vector<MemRequest> TraceReader::load(const std::string& path, unsigned addressBits) {
-    std::error_code ignored;
-    if (std::filesystem::is_directory(path, ignored)) {
-        throw std::runtime_error("'" + path + "' is a folder, not a trace file");
-    }
     std::ifstream file(path);
     if (!file) throw std::runtime_error("cannot open trace file '" + path + "'");
     return parse(file, path, addressBits);
@@ -76,15 +68,9 @@ std::vector<MemRequest> TraceReader::parse(std::istream& in, const std::string& 
 
     while (std::getline(in, line)) {
         ++lineNumber;
-        auto error = [&](const std::string& problem) { return TraceError(sourceName, lineNumber, problem); };
-
-        // Windows editors may add a UTF-8 byte order mark; PowerShell's > writes UTF-16.
-        if (lineNumber == 1) {
-            if (line.rfind("\xEF\xBB\xBF", 0) == 0) line.erase(0, 3);
-            if (line.rfind("\xFF\xFE", 0) == 0 || line.rfind("\xFE\xFF", 0) == 0) {
-                throw error("this file is UTF-16; save it as UTF-8 or plain ASCII");
-            }
-        }
+        auto error = [&](const std::string& problem) {
+            return std::runtime_error(sourceName + ":" + std::to_string(lineNumber) + ": " + problem);
+        };
 
         const std::vector<std::string> words = wordsOf(line);
         if (words.empty()) continue;
@@ -111,7 +97,6 @@ std::vector<MemRequest> TraceReader::parse(std::istream& in, const std::string& 
         if (*value > 0xFF) throw error("byte value " + words[2] + " is larger than 0xFF");
         requests.push_back(MemRequest::write(static_cast<Address>(*address), static_cast<std::uint8_t>(*value)));
     }
-    if (in.bad()) throw std::runtime_error(sourceName + ": read error after line " + std::to_string(lineNumber));
     return requests;
 }
 

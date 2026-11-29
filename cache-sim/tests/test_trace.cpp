@@ -17,13 +17,9 @@ std::vector<MemRequest> parseText(const std::string& text, unsigned addressBits 
 }
 
 // The line number a malformed trace reports, or 0 if it parses.
-std::size_t errorLine(const std::string& text, unsigned addressBits = 32) {
-    try {
-        parseText(text, addressBits);
-    } catch (const TraceError& error) {
-        return error.line();
-    }
-    return 0;
+int errorLine(const std::string& text, unsigned addressBits = 32) {
+    const std::string message = testing::thrownMessage([&] { parseText(text, addressBits); });
+    return message.empty() ? 0 : std::stoi(message.substr(message.find(':') + 1));
 }
 
 CacheStats runThrough(PolicyKind kind, const CacheConfig& config, const std::vector<MemRequest>& trace) {
@@ -58,8 +54,7 @@ TEST(accepts_lowercase_decimal_and_windows_line_endings) {
 
 TEST(bad_line_reports_its_line_number) {
     const std::string text = "R 0x10\n# comment\n\nX 0x20\nR 0x30\n";
-    CHECK_EQ(errorLine(text), 4);
-    CHECK(contains(testing::thrownMessage([&] { parseText(text); }), "test.trace:4:"));
+    CHECK(contains(testing::thrownMessage([&] { parseText(text); }), "test.trace:4: expected R or W"));
 }
 
 TEST(rejects_missing_and_extra_fields) {
@@ -84,15 +79,6 @@ TEST(loads_every_sample_trace) {
     CHECK_EQ(TraceReader::load(dir + "/fifo-wins.trace", 16).size(), 9);
     CHECK_EQ(TraceReader::load(dir + "/write-back.trace", 16).size(), 7);
     CHECK_THROWS(TraceReader::load("no/such/file.trace", 16), std::runtime_error);
-    CHECK_THROWS(TraceReader::load(dir, 16), std::runtime_error);  // a folder
-}
-
-// Some Windows editors add a byte order mark; Windows PowerShell's > writes UTF-16.
-TEST(handles_windows_text_encodings) {
-    CHECK_EQ(parseText("\xEF\xBB\xBFR 0x10\nR 0x20\n").size(), 2);
-    const std::string utf16("\xFF\xFER\0 \0001\0\n\0", 10);
-    CHECK_EQ(errorLine(utf16), 1);
-    CHECK(contains(testing::thrownMessage([&] { parseText(utf16); }), "UTF-8"));
 }
 
 // ---- TraceGenerator ----

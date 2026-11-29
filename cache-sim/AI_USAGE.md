@@ -25,9 +25,12 @@ prompts. One entry per use: date, tool, the prompt, and what we kept or changed.
 
 - **Tool:** Claude Code (Claude Fable 5.2)
 - **Prompt:** "There are way to many files in this project. Please make a plan on how to reduce
-  the total files and lines of code.", then "ok lets do this plan".
-- **Result:** the same simulator in fewer files: `src/core` merged into `Types`, `Policy.h`,
-  `Cache`, `Trace`, `Simulator` and `Options`; the tests merged into three files and thinned
-  from 104 tests to 58; the GUI's `--steps` and `--screenshot` flags and the `--flag=value`
-  form removed. CLI output and GUI screenshots were compared before and after and match.
+  the total files and lines of code.", "ok lets do this plan", then "focus on reducing the
+  lines of code in every file".
+- **Result:** the same simulator in fewer files and lines (57 files to 29, about 4,370 lines
+  to 2,780). `src/core` merged into `Types`, `Policy.h`, `Cache`, `Trace`, `Simulator.h` and
+  `Options`; the tests merged into three files and thinned from 104 tests to 56. Removed: the
+  GUI's `--steps` and `--screenshot` flags, flash animation and layouts for caches over 32
+  blocks; the CLI's summary table; the `--flag=value` form; UTF-16 and byte-order-mark
+  handling for trace files; the CMake fallback for finding Allegro without pkg-config.
 - **Kept / changed:** _to fill in_

@@ -281,6 +281,8 @@ TEST(fills_free_lines_before_evicting) {
     for (Address address : {A, B, C, D}) ways.push_back(cache.access(MemRequest::read(address)).way);
     CHECK_EQ(ways, (std::vector<std::size_t>{0, 1, 2, 3}));
     CHECK_EQ(cache.stats().evictions, 0);
+    CHECK(cache.nextVictim(0).has_value());  // only once the set is full
+    CHECK(!cache.nextVictim(1));
 }
 
 // The design plan's worked example, grown by one block to fit a real 4-way set: A B C D A E A.
@@ -301,14 +303,6 @@ TEST(lru_evicts_the_block_used_least_recently) {
     CHECK_EQ(cache.nextVictim(0).value_or(99), 1);  // B's line
     CHECK_EQ(cache.access(MemRequest::read(E)).evictedTag.value_or(999), cache.config().split(B).tag);
     CHECK(cache.access(MemRequest::read(A)).hit);
-}
-
-TEST(next_victim_is_empty_until_the_set_is_full) {
-    Cache cache = makeCache(PolicyKind::Fifo);
-    readAll(cache, {A, B, C});
-    CHECK(!cache.nextVictim(0));
-    cache.access(MemRequest::read(D));
-    CHECK(cache.nextVictim(0).has_value());
 }
 
 TEST(evicting_a_dirty_block_writes_it_back) {

@@ -19,7 +19,7 @@ pkg-config; without them CMake skips the GUI and still builds the CLI and tests.
 |---|---|
 | macOS | `brew install cmake pkgconf allegro` |
 | Ubuntu | `sudo apt install build-essential cmake pkg-config liballegro5-dev` |
-| Windows (not tested yet) | MSYS2 with its gcc, cmake, pkgconf and allegro packages, or vcpkg (`vcpkg install allegro5`) |
+| Windows (not tested yet) | MSYS2 with its gcc, cmake, pkgconf and allegro packages |
 
 ```sh
 cmake -S . -B build
@@ -46,9 +46,9 @@ Both programs take the same flags:
 | `--address-bits N` | address width, 1 to 24 bits | 16 |
 | `--trace FILE` / `--builtin NAME` | which trace to run | all built-ins (CLI), first built-in (GUI) |
 
-Main memory (2^address-bits bytes) must be at least twice the cache. The GUI draws at most
-32 ways. Use 2 or more ways for the demo: with 1 way a block has only one possible line, so
-FIFO and LRU always behave the same.
+Main memory (2^address-bits bytes) must be at least twice the cache. The GUI draws caches of
+up to 32 blocks (8 rows of 4 lines); the CLI takes any valid setting. Use 2 or more ways for
+the demo: with 1 way a block has only one possible line, so FIFO and LRU always behave the same.
 
 ### GUI keys
 
@@ -63,8 +63,8 @@ FIFO and LRU always behave the same.
 
 The top bar shows the current request with its address bits colored by field: tag in blue,
 set index in lavender, offset in cyan. The same colors mark the tag, the current set and the
-byte at the offset in each cache grid. The touched line flashes green for a hit or red for a
-miss, and a dashed amber outline marks the line each policy will evict next.
+byte at the offset in each cache grid. The touched line is outlined green for a hit or red for
+a miss, and an amber outline marks the line each policy will evict next.
 
 ## Traces
 
@@ -106,10 +106,10 @@ src/core/   no graphics code; the CLI, GUI and tests all build on it
   Policy.h   ReplacementPolicy (abstract), FifoPolicy, LruPolicy, makePolicy()
   Cache      CacheConfig, MainMemory, Cache
   Trace      TraceReader (files), TraceGenerator (the five built-ins)
-  Simulator  one trace, one cache per policy: step(), run(), reset()
+  Simulator.h  one trace, one cache per policy: step(), run(), reset()
   Options    the command-line flags both programs share
 src/cli/    main.cpp
-src/gui/    main.cpp (window and keys), App (playback state), Renderer (drawing)
+src/gui/    main.cpp (window and keys), App.h (playback state), Renderer (drawing)
 tests/      test_cache.cpp, test_trace.cpp, test_simulator.cpp, TestFramework.h
 traces/     sample .trace files
 assets/     JetBrains Mono font (SIL Open Font License, see JetBrainsMono-OFL.txt)
@@ -135,16 +135,13 @@ row per policy and the GUI draws one grid per policy.
 
 ## Tests
 
-`ctest --test-dir build` runs three areas, one per file in `tests/`. Run one directly with,
-for example, `./build/cachesim_tests cache`. They cover every test in the design plan:
+`ctest --test-dir build` (or `./build/cachesim_tests`) runs every test. They cover each test
+in the design plan:
 
 | Plan test | Where |
 |---|---|
-| Address split (0x1A2E gives tag 0x1A2, set 3, offset 2) | `test_cache.cpp` |
-| Config validation | `test_cache.cpp`, `test_simulator.cpp` (flags) |
-| Load then hit, write-back | `test_cache.cpp` |
-| FIFO and LRU sequences (A B C A D A on 3 lines) | `test_cache.cpp` |
-| FIFO ahead (A B A C B on 2 lines) | `test_cache.cpp` |
+| Address split, config validation, load then hit, write-back | `test_cache.cpp` |
+| FIFO and LRU sequences (A B C A D A on 3 lines), FIFO ahead (A B A C B on 2 lines) | `test_cache.cpp` |
 | Direct-mapped: FIFO and LRU identical on a random trace | `test_simulator.cpp` |
 | Counters: hits + misses = accesses on every trace | `test_simulator.cpp` |
 | Trace parsing and line numbers | `test_trace.cpp` |
@@ -166,11 +163,7 @@ The plan's manual check, "the GUI and CLI report the same counts": run
   policies would sit near 0%.
 - **Random numbers** come from `std::mt19937` with seed 3150, reduced with `%`, so everyone's
   machine builds the same traces. `std::uniform_int_distribution` differs between compilers.
-- **Allegro** is found through pkg-config first. Homebrew's Allegro CMake package points at a
-  folder that doesn't exist, so it's only the fallback (for vcpkg), with that path filtered out.
 
 ## Not done yet
 
-- The stretch goals: hit-rate graph, sweep mode, CSV export, a third policy, stepping backward.
-- M4: the results write-up and a rehearsed demo. The numbers above are a starting point.
-- The Windows build hasn't been tried.
+The stretch goals, the results write-up and demo rehearsal (M4), and a Windows build.
