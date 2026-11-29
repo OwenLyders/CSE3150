@@ -28,8 +28,8 @@ prompts. One entry per use: date, tool, the prompt, and what we kept or changed.
   the total files and lines of code.", "ok lets do this plan", "focus on reducing the
   lines of code in every file", then "do it again".
 - **Result:** the same simulator in fewer files and lines (57 files to 17, about 4,370 lines
-  to 2,600). `src/core` is now `Cache`, `Trace` and `Simulator.h`; the GUI and the tests are
-  one file each, with 51 tests instead of 104. Removed: the GUI's `--steps` and `--screenshot`
+  to 2,550). `src/core` is now `Cache`, `Trace` and `Simulator.h`; the GUI and the tests are
+  one file each, with 49 tests instead of 104. Removed: the GUI's `--steps` and `--screenshot`
   flags, flash animation and layouts for caches over 32 blocks; the CLI's summary table; the
   `--flag=value` form; UTF-16 and byte-order-mark handling for trace files; the CMake
   fallback for finding Allegro without pkg-config; `traces/example.trace`.

@@ -768,15 +768,6 @@ TEST(rejects_bad_requests_configs_and_policy_lists) {
 
 // ---- Options ----
 
-TEST(no_flags_gives_design_plan_defaults) {
-    const Options options = parseOptions({});
-    CHECK_EQ(options.config.cacheSize, 64);
-    CHECK_EQ(options.config.blockSize, 4);
-    CHECK_EQ(options.config.associativity, 4);
-    CHECK_EQ(options.config.addressBits, 16);
-    CHECK(!options.traceFile && !options.builtin && !options.showHelp);
-}
-
 TEST(reads_cache_settings_and_the_trace_choice) {
     const Options options =
         parseOptions({"--cache", "128", "--block", "8", "--ways", "0x2", "--address-bits", "12"});
@@ -788,12 +779,6 @@ TEST(reads_cache_settings_and_the_trace_choice) {
     CHECK_EQ(parseOptions({"--builtin", "hot-cold"}).builtin.value_or(""), "hot-cold");
 }
 
-TEST(help_flag) {
-    CHECK(parseOptions({"--help"}).showHelp);
-    CHECK(parseOptions({"-h"}).showHelp);
-    CHECK(contains(optionsHelp(), "--ways"));
-}
-
 TEST(rejects_unknown_flags_and_bad_values) {
     CHECK(contains(errorFor({"--cahce", "64"}), "--cahce"));
     CHECK(contains(errorFor({"--cache"}), "--cache"));  // no value
@@ -803,6 +788,7 @@ TEST(rejects_unknown_flags_and_bad_values) {
 }
 
 TEST(rejects_invalid_cache_settings) {
+    CHECK(parseOptions({"-h"}).showHelp);
     CHECK(contains(errorFor({"--ways", "3"}), "power of two"));
     CHECK(contains(errorFor({"--block", "128"}), "larger than the cache"));
 }

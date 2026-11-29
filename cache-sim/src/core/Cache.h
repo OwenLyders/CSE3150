@@ -86,24 +86,17 @@ std::optional<std::uint64_t> parseNumber(const std::string& text);
 //
 // The cache calls onLoad() after it puts a new block in a line, onHit() when a request finds
 // its block already cached, and chooseVictim() when a miss finds every line in the set valid.
-//
-// FIFO and LRU both stamp lines and evict the smallest stamp; they differ only in whether a
-// hit refreshes the stamp. A policy that works differently can keep its own state instead.
+// By default a line is stamped from a counter when it is loaded and the smallest stamp is
+// evicted, which is FIFO. A policy overrides whichever of the three it does differently.
 class ReplacementPolicy {
 public:
     virtual ~ReplacementPolicy() = default;
-
     virtual std::string name() const = 0;
-    virtual void onLoad(CacheLine& line) = 0;
-    virtual void onHit(CacheLine& line) = 0;
+    virtual void onLoad(CacheLine& line) { line.stamp = ++clock_; }
+    virtual void onHit(CacheLine&) {}
 
     // Const because the GUI also calls it, to outline the next victim.
-    virtual std::size_t chooseVictim(const std::vector<CacheLine>& set) const = 0;
-
-protected:
-    std::uint64_t nextStamp() { return ++clock_; }  // 1, 2, 3, ...
-
-    static std::size_t lineWithSmallestStamp(const std::vector<CacheLine>& set) {
+    virtual std::size_t chooseVictim(const std::vector<CacheLine>& set) const {
         std::size_t oldest = 0;
         for (std::size_t way = 1; way < set.size(); ++way) {
             if (set[way].stamp < set[oldest].stamp) oldest = way;
@@ -111,7 +104,7 @@ protected:
         return oldest;
     }
 
-private:
+protected:
     std::uint64_t clock_ = 0;
 };
 
@@ -119,22 +112,13 @@ private:
 class FifoPolicy : public ReplacementPolicy {
 public:
     std::string name() const override { return "FIFO"; }
-    void onLoad(CacheLine& line) override { line.stamp = nextStamp(); }
-    void onHit(CacheLine&) override {}
-    std::size_t chooseVictim(const std::vector<CacheLine>& set) const override {
-        return lineWithSmallestStamp(set);
-    }
 };
 
-// Least recently used: FifoPolicy, except that a hit re-stamps the line.
+// Least recently used: FIFO, except that a hit re-stamps the line.
 class LruPolicy : public ReplacementPolicy {
 public:
     std::string name() const override { return "LRU"; }
-    void onLoad(CacheLine& line) override { line.stamp = nextStamp(); }
-    void onHit(CacheLine& line) override { line.stamp = nextStamp(); }
-    std::size_t chooseVictim(const std::vector<CacheLine>& set) const override {
-        return lineWithSmallestStamp(set);
-    }
+    void onHit(CacheLine& line) override { line.stamp = ++clock_; }
 };
 
 // To add a policy: write a class like FifoPolicy, add a value here and a case below.

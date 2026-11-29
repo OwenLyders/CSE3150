@@ -1,7 +1,8 @@
 #include "core/Cache.h"
 
+#include <bitset>
+#include <cctype>
 #include <cstdio>
-#include <limits>
 #include <ostream>
 
 namespace {
@@ -71,11 +72,7 @@ int hexWidth(unsigned bits) {
 }
 
 std::string binary(std::uint64_t value, unsigned bits) {
-    std::string text(bits, '0');
-    for (unsigned bit = 0; bit < bits; ++bit) {
-        if ((value >> bit) & 1u) text[bits - 1 - bit] = '1';
-    }
-    return text;
+    return std::bitset<64>(value).to_string().substr(64 - bits);
 }
 
 std::string percent(double ratio) {
@@ -85,27 +82,15 @@ std::string percent(double ratio) {
 }
 
 std::optional<std::uint64_t> parseNumber(const std::string& text) {
-    std::uint64_t base = 10;
-    std::size_t start = 0;
-    if (text.size() > 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X')) {
-        base = 16;
-        start = 2;
+    if (text.empty() || !std::isdigit(static_cast<unsigned char>(text[0]))) return std::nullopt;  // no signs
+    const bool isHex = text.size() > 1 && (text[1] == 'x' || text[1] == 'X');
+    try {
+        std::size_t used = 0;
+        const std::uint64_t value = std::stoull(text, &used, isHex ? 16 : 10);
+        if (used == text.size()) return value;
+    } catch (const std::exception&) {  // too big for 64 bits
     }
-    if (start >= text.size()) return std::nullopt;
-
-    const std::uint64_t max = std::numeric_limits<std::uint64_t>::max();
-    std::uint64_t value = 0;
-    for (std::size_t i = start; i < text.size(); ++i) {
-        const char c = text[i];
-        std::uint64_t digit = 16;  // not a digit
-        if (c >= '0' && c <= '9') digit = static_cast<std::uint64_t>(c - '0');
-        if (c >= 'a' && c <= 'f') digit = static_cast<std::uint64_t>(c - 'a' + 10);
-        if (c >= 'A' && c <= 'F') digit = static_cast<std::uint64_t>(c - 'A' + 10);
-        if (digit >= base) return std::nullopt;
-        if (value > (max - digit) / base) return std::nullopt;  // would overflow
-        value = value * base + digit;
-    }
-    return value;
+    return std::nullopt;
 }
 
 // ---- CacheConfig ----
@@ -166,11 +151,9 @@ Cache::Cache(const CacheConfig& config, std::unique_ptr<ReplacementPolicy> polic
     : config_(validated(config)),
       policy_(std::move(policy)),
       memory_(config_.memorySize()),
-      sets_(config_.numSets(), std::vector<CacheLine>(config_.associativity)) {
+      sets_(config_.numSets(), std::vector<CacheLine>(config_.associativity,
+                                                      {false, false, 0, 0, std::vector<std::uint8_t>(config_.blockSize)})) {
     if (!policy_) throw std::invalid_argument("a cache needs a replacement policy");
-    for (std::vector<CacheLine>& set : sets_) {
-        for (CacheLine& line : set) line.data.assign(config_.blockSize, 0);
-    }
 }
 
 AccessResult Cache::access(const MemRequest& request) {

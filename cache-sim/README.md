@@ -121,8 +121,8 @@ assets/     JetBrains Mono font (SIL Open Font License, see JetBrainsMono-OFL.tx
    load the new block.
 6. Read or write the byte at the offset (a write marks the line dirty) and update the counters.
 
-FIFO and LRU differ by one line: both stamp a line from a counter when a block is loaded and
-evict the smallest stamp, but only `LruPolicy::onHit` re-stamps the line. Each cache has its
+FIFO and LRU differ by one line: `ReplacementPolicy` stamps a line from a counter when a block
+is loaded and evicts the smallest stamp, and only `LruPolicy::onHit` re-stamps the line. Each cache has its
 own copy of main memory, so one policy's write-backs never change what the other loads.
 
 To add a third policy, write a class like `FifoPolicy` in `Cache.h`, add a value to
@@ -143,15 +143,14 @@ The plan's manual check, "the GUI and CLI report the same counts": run
 
 ## Choices made where the plan was open
 
-- **Address width** is range-checked (1 to 24 bits) instead of power-of-two checked. It's a bit
-  count, and each cache allocates all of memory, so the cap keeps that at 16 MiB.
-- **Memory must be at least twice the cache.** Otherwise the loop traces can't reach enough
-  distinct blocks to evict anything.
+- **Address width** is range-checked (1 to 24 bits), not power-of-two checked: it's a bit count,
+  and each cache allocates all of memory.
+- **Memory must be at least twice the cache**, or the loop traces can't reach enough distinct
+  blocks to evict anything.
 - **Write policy** is write-back with write-allocate: a write miss loads the block, then writes it.
 - **The 3-line worked example** can't be a real config, because 3 ways isn't a power of two. It's
   tested against the policies directly, and a 4-way version is `traces/lru-wins.trace`.
-- **The random trace** covers 4x the cache size. Over the whole 64 KiB address space both
-  policies would sit near 0%.
+- **The random trace** covers 4x the cache size; over all of memory both policies sit near 0%.
 - **Random numbers** come from `std::mt19937` with seed 3150, reduced with `%`, so everyone's
   machine builds the same traces. `std::uniform_int_distribution` differs between compilers.
 
