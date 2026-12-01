@@ -1,9 +1,4 @@
-// cachesim_cli: replays traces through a FIFO cache and an LRU cache and prints the results.
-// It uses the same Simulator class as the GUI, so the two always agree.
-//
-//   cachesim_cli                                   every built-in trace, default cache
-//   cachesim_cli --builtin hot-cold --ways 2
-//   cachesim_cli --trace traces/lru-wins.trace
+// Prints the FIFO and LRU results for each trace.
 
 #include "core/Simulator.h"
 #include "core/Trace.h"

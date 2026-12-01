@@ -10,7 +10,7 @@ else()
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-# Core library: no graphics code, so the command-line runner and the tests build without Allegro.
+# Core library
 add_library(cachesim_core STATIC src/core/Cache.cpp src/core/Trace.cpp)
 target_include_directories(cachesim_core PUBLIC src)
 
@@ -23,7 +23,7 @@ target_link_libraries(cachesim_tests PRIVATE cachesim_core)
 target_compile_definitions(cachesim_tests PRIVATE CACHESIM_TRACE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/traces")
 add_test(NAME cachesim_tests COMMAND cachesim_tests)
 
-# GUI: needs pkg-config and Allegro 5 with the font, TTF and primitives addons.
+# GUI (needs Allegro 5)
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
   pkg_check_modules(ALLEGRO QUIET IMPORTED_TARGET allegro-5 allegro_main-5 allegro_font-5

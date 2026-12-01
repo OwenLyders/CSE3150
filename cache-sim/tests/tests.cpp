@@ -1,12 +1,3 @@
-// Unit tests for the core, with a tiny test framework so they need only the standard library.
-//
-//   TEST(first_access_misses) {
-//       CHECK(!result.hit);
-//       CHECK_EQ(cache.stats().misses, 1);
-//   }
-//
-// A failed check is recorded and the test keeps going, so one run reports every broken check.
-
 #include "core/Simulator.h"
 
 #include <iostream>
@@ -16,7 +7,6 @@
 #include <type_traits>
 
 namespace testing {
-
 struct TestCase {
     const char* name;
     void (*run)();
@@ -28,7 +18,7 @@ inline std::vector<TestCase>& registry() {
 }
 
 inline std::vector<std::string>& failures() {
-    static std::vector<std::string> messages;  // of the test that is running
+    static std::vector<std::string> messages;
     return messages;
 }
 
@@ -40,7 +30,6 @@ struct Registrar {
     Registrar(const char* name, void (*run)()) { registry().push_back({name, run}); }
 };
 
-// A value as text, for failure messages. A uint8_t would otherwise print as a character.
 template <typename T>
 std::string show(const T& value) {
     std::ostringstream out;
@@ -56,8 +45,6 @@ std::string show(const std::vector<T>& values) {
     return text + "}";
 }
 
-// Integers are compared as long long, so CHECK_EQ(stats.hits, 2) can compare a size_t with
-// an int without a signed/unsigned warning.
 template <typename A, typename B>
 void checkEqual(const A& actual, const B& expected, const char* text, int line) {
     bool same;
@@ -69,7 +56,6 @@ void checkEqual(const A& actual, const B& expected, const char* text, int line) 
     if (!same) fail(line, std::string(text) + ": got " + show(actual) + ", expected " + show(expected));
 }
 
-// what() of the std::exception f throws, or "" if it throws nothing.
 template <typename F>
 std::string thrownMessage(F&& f) {
     try {
@@ -84,7 +70,7 @@ inline bool contains(const std::string& text, const std::string& part) {
     return text.find(part) != std::string::npos;
 }
 
-}  // namespace testing
+}
 
 #define TEST(name)                                                    \
     static void name();                                               \
@@ -96,7 +82,6 @@ inline bool contains(const std::string& text, const std::string& part) {
 #define CHECK_EQ(actual, expected) \
     ::testing::checkEqual((actual), (expected), "CHECK_EQ(" #actual ", " #expected ")", __LINE__)
 
-// Any other exception type escapes and is reported by main().
 #define CHECK_THROWS(expression, ExceptionType)                                              \
     try {                                                                                    \
         (void)(expression);                                                                  \
@@ -109,7 +94,6 @@ using testing::contains;
 // ======== Cache ========
 
 namespace {
-
 CacheConfig configWith(std::size_t cacheSize, std::size_t blockSize, std::size_t ways, unsigned addressBits = 16) {
     CacheConfig config;
     config.cacheSize = cacheSize;
@@ -123,25 +107,19 @@ Cache makeCache(PolicyKind kind, const CacheConfig& config = CacheConfig{}) {
     return Cache(config, makePolicy(kind));
 }
 
-// With the default config, blocks 16 bytes apart share a set, so these all land in set 0.
 const Address A = 0x000, B = 0x010, C = 0x020, D = 0x030, E = 0x040;
 
-// Reads each address in turn; returns 'h' or 'm' for each.
 std::string readAll(Cache& cache, const std::vector<Address>& addresses) {
     std::string outcomes;
     for (Address address : addresses) outcomes += cache.access(MemRequest::read(address)).hit ? 'h' : 'm';
     return outcomes;
 }
 
-// What happened when a string of block names went through one set.
 struct SetRun {
-    std::string outcomes;  // one letter per request: h = hit, m = miss
-    std::string evicted;   // the evicted blocks, in order
+    std::string outcomes;
+    std::string evicted;
 };
 
-// Sends the blocks (one letter each) through a single set of `lines` lines using only the
-// policy, following the same steps as Cache::access. This lets us check the design plan's
-// 3-line example, which no power-of-two cache size can express.
 SetRun runOneSet(ReplacementPolicy& policy, std::size_t lines, const std::string& blocks) {
     std::vector<CacheLine> set(lines);
     SetRun run;
@@ -171,11 +149,11 @@ SetRun runOneSet(ReplacementPolicy& policy, std::size_t lines, const std::string
     return run;
 }
 
-}  // namespace
+}
 
 TEST(text_helpers) {
     CHECK_EQ(hex(0x2E, 4), "0x002E");
-    CHECK_EQ(hexDigits(0xABCDE, 2), "ABCDE");  // never truncates
+    CHECK_EQ(hexDigits(0xABCDE, 2), "ABCDE");
     CHECK_EQ(hexWidth(13), 4);
     CHECK_EQ(binary(0x1A2E, 16), "0001101000101110");
     CHECK_EQ(percent(1.0 / 3.0), "33.3%");
@@ -215,7 +193,7 @@ TEST(address_split_matches_design_plan) {
     CHECK_EQ(parts.offset, 2);
     for (Address address : {0x0000u, 0x1A2Eu, 0x0013u, 0xFFFFu}) {
         const AddressParts p = config.split(address);
-        CHECK_EQ(config.blockAddress(p.tag, p.index), address & ~Address{3});  // split in reverse
+        CHECK_EQ(config.blockAddress(p.tag, p.index), address & ~Address{3});
     }
 }
 
@@ -234,8 +212,8 @@ TEST(direct_mapped_and_fully_associative_shapes) {
 TEST(rejects_impossible_sizes) {
     for (const CacheConfig& bad : {configWith(64, 3, 4), configWith(100, 4, 4), configWith(64, 4, 3),
                                    configWith(64, 0, 4), configWith(0, 4, 4), configWith(64, 4, 0),
-                                   configWith(64, 128, 1),    // block larger than the cache
-                                   configWith(64, 4, 32)}) {  // more ways than blocks
+                                   configWith(64, 128, 1),
+                                   configWith(64, 4, 32)}) {
         CHECK_THROWS(bad.validate(), std::invalid_argument);
     }
     const std::string message = testing::thrownMessage([] { configWith(64, 3, 4).validate(); });
@@ -243,14 +221,13 @@ TEST(rejects_impossible_sizes) {
     CHECK(contains(message, "3"));
 }
 
-// Memory must be at least twice the cache, or the loop traces can't cause evictions.
 TEST(rejects_address_width_cache_size_and_memory_out_of_range) {
     CHECK_THROWS(configWith(64, 4, 4, 0).validate(), std::invalid_argument);
     CHECK_THROWS(configWith(64, 4, 4, 25).validate(), std::invalid_argument);
     CHECK_THROWS(configWith(131072, 4, 4, 24).validate(), std::invalid_argument);
-    CHECK_THROWS(configWith(64, 4, 4, 6).validate(), std::invalid_argument);  // 64-byte memory
-    configWith(64, 4, 4, 7).validate();      // 128 bytes is enough
-    configWith(65536, 4, 4, 17).validate();  // the largest cache allowed
+    CHECK_THROWS(configWith(64, 4, 4, 6).validate(), std::invalid_argument);
+    configWith(64, 4, 4, 7).validate();
+    configWith(65536, 4, 4, 17).validate();
 }
 
 TEST(memory_starts_as_low_byte_of_each_address_and_checks_its_range) {
@@ -261,12 +238,11 @@ TEST(memory_starts_as_low_byte_of_each_address_and_checks_its_range) {
     CHECK_THROWS(memory.readByte(256), std::out_of_range);
     CHECK_THROWS(memory.readBlock(254, 4), std::out_of_range);
     CHECK_THROWS(memory.writeBlock(255, {1, 2}), std::out_of_range);
-    CHECK_EQ(memory.readBlock(252, 4).size(), 4);  // the last whole block is fine
+    CHECK_EQ(memory.readBlock(252, 4).size(), 4);
 }
 
 // ---- Policies ----
 
-// The worked example from the design plan: one set of 3 lines, requests A B C A D A.
 TEST(worked_example_on_three_lines) {
     FifoPolicy fifo;
     LruPolicy lru;
@@ -278,7 +254,6 @@ TEST(worked_example_on_three_lines) {
     CHECK_EQ(lruRun.evicted, "B");
 }
 
-// LRU does not always win: A B A C B on 2 lines.
 TEST(fifo_beats_lru_on_two_lines) {
     FifoPolicy fifo;
     LruPolicy lru;
@@ -301,12 +276,12 @@ TEST(first_access_misses_second_hits) {
     CHECK_EQ(first.offset, 2);
     CHECK(!first.evictedTag);
     CHECK_EQ(first.value, 0x2E);
-    CHECK_EQ(cache.set(3)[first.way].data, (std::vector<std::uint8_t>{0x2C, 0x2D, 0x2E, 0x2F}));  // the whole block
+    CHECK_EQ(cache.set(3)[first.way].data, (std::vector<std::uint8_t>{0x2C, 0x2D, 0x2E, 0x2F}));
 
     const AccessResult second = cache.access(MemRequest::read(0x1A2E));
     CHECK(second.hit);
     CHECK_EQ(second.way, first.way);
-    CHECK(cache.access(MemRequest::read(0x1A2C)).hit);  // a neighbor in the same block
+    CHECK(cache.access(MemRequest::read(0x1A2C)).hit);
 
     CHECK_EQ(cache.stats().accesses, 3);
     CHECK_EQ(cache.stats().hits, 2);
@@ -317,11 +292,11 @@ TEST(first_access_misses_second_hits) {
 TEST(write_changes_cached_byte_and_marks_line_dirty) {
     Cache cache = makeCache(PolicyKind::Fifo);
     const AccessResult write = cache.access(MemRequest::write(0x1A2E, 0x7F));
-    CHECK(!write.hit);  // write-allocate: the miss loads the block, then writes into it
+    CHECK(!write.hit);
     CHECK_EQ(write.value, 0x7F);
     CHECK(cache.set(3)[write.way].dirty);
     CHECK_EQ(cache.access(MemRequest::read(0x1A2E)).value, 0x7F);
-    CHECK_EQ(cache.memory().readByte(0x1A2E), 0x2E);  // write-back: memory waits for the eviction
+    CHECK_EQ(cache.memory().readByte(0x1A2E), 0x2E);
 }
 
 TEST(fills_free_lines_before_evicting) {
@@ -330,15 +305,14 @@ TEST(fills_free_lines_before_evicting) {
     for (Address address : {A, B, C, D}) ways.push_back(cache.access(MemRequest::read(address)).way);
     CHECK_EQ(ways, (std::vector<std::size_t>{0, 1, 2, 3}));
     CHECK_EQ(cache.stats().evictions, 0);
-    CHECK(cache.nextVictim(0).has_value());  // only once the set is full
+    CHECK(cache.nextVictim(0).has_value());
     CHECK(!cache.nextVictim(1));
 }
 
-// The design plan's worked example, grown by one block to fit a real 4-way set: A B C D A E A.
 TEST(fifo_evicts_the_block_loaded_first) {
     Cache cache = makeCache(PolicyKind::Fifo);
     CHECK_EQ(readAll(cache, {A, B, C, D, A}), "mmmmh");
-    CHECK_EQ(cache.nextVictim(0).value_or(99), 0);  // A's line
+    CHECK_EQ(cache.nextVictim(0).value_or(99), 0);
     CHECK_EQ(cache.access(MemRequest::read(E)).evictedTag.value_or(999), cache.config().split(A).tag);
 
     const AccessResult a = cache.access(MemRequest::read(A));
@@ -349,28 +323,28 @@ TEST(fifo_evicts_the_block_loaded_first) {
 TEST(lru_evicts_the_block_used_least_recently) {
     Cache cache = makeCache(PolicyKind::Lru);
     CHECK_EQ(readAll(cache, {A, B, C, D, A}), "mmmmh");
-    CHECK_EQ(cache.nextVictim(0).value_or(99), 1);  // B's line
+    CHECK_EQ(cache.nextVictim(0).value_or(99), 1);
     CHECK_EQ(cache.access(MemRequest::read(E)).evictedTag.value_or(999), cache.config().split(B).tag);
     CHECK(cache.access(MemRequest::read(A)).hit);
 }
 
 TEST(evicting_a_dirty_block_writes_it_back) {
-    Cache cache = makeCache(PolicyKind::Fifo, configWith(8, 4, 2));  // one set of 2 lines
-    cache.access(MemRequest::write(0x01, 0x7F));  // block 0x00 is now dirty
+    Cache cache = makeCache(PolicyKind::Fifo, configWith(8, 4, 2));
+    cache.access(MemRequest::write(0x01, 0x7F));
     cache.access(MemRequest::read(0x04));
 
-    const AccessResult eviction = cache.access(MemRequest::read(0x08));  // set full: block 0x00 goes
+    const AccessResult eviction = cache.access(MemRequest::read(0x08));
     CHECK(eviction.evictedTag.has_value());
     CHECK(eviction.wroteBack);
     CHECK_EQ(cache.memory().readByte(0x01), 0x7F);
 
-    const AccessResult clean = cache.access(MemRequest::read(0x0C));  // block 0x04 was never written
+    const AccessResult clean = cache.access(MemRequest::read(0x0C));
     CHECK(clean.evictedTag.has_value());
     CHECK(!clean.wroteBack);
     CHECK_EQ(cache.stats().evictions, 2);
     CHECK_EQ(cache.stats().writeBacks, 1);
 
-    const AccessResult reload = cache.access(MemRequest::read(0x01));  // comes back from memory
+    const AccessResult reload = cache.access(MemRequest::read(0x01));
     CHECK(!reload.hit);
     CHECK_EQ(reload.value, 0x7F);
 }
@@ -383,7 +357,6 @@ TEST(rejects_bad_addresses_configs_and_policies) {
     CHECK_THROWS(Cache(CacheConfig{}, nullptr), std::invalid_argument);
 }
 
-// A policy that names a line outside the set must be caught, not allowed to write past it.
 TEST(rejects_a_victim_outside_the_set) {
     class BrokenPolicy : public ReplacementPolicy {
     public:
@@ -401,13 +374,11 @@ TEST(rejects_a_victim_outside_the_set) {
 // ======== Traces ========
 
 namespace {
-
 std::vector<MemRequest> parseText(const std::string& text, unsigned addressBits = 32) {
     std::istringstream in(text);
     return TraceReader::parse(in, "test.trace", addressBits);
 }
 
-// The line number a malformed trace reports, or 0 if it parses.
 int errorLine(const std::string& text, unsigned addressBits = 32) {
     const std::string message = testing::thrownMessage([&] { parseText(text, addressBits); });
     return message.empty() ? 0 : std::stoi(message.substr(message.find(':') + 1));
@@ -421,7 +392,7 @@ CacheStats runThrough(PolicyKind kind, const CacheConfig& config, const std::vec
 
 const PolicyKind kBothPolicies[] = {PolicyKind::Fifo, PolicyKind::Lru};
 
-}  // namespace
+}
 
 // ---- TraceReader ----
 
@@ -440,7 +411,7 @@ TEST(skips_blank_lines_and_comments) {
 
 TEST(accepts_lowercase_decimal_and_windows_line_endings) {
     const std::vector<MemRequest> expected{MemRequest::read(16), MemRequest::write(0x1A, 255)};
-    CHECK_EQ(parseText("r 16\r\nw 0x1a 255"), expected);  // and no final newline
+    CHECK_EQ(parseText("r 16\r\nw 0x1a 255"), expected);
 }
 
 TEST(bad_line_reports_its_line_number) {
@@ -458,9 +429,9 @@ TEST(rejects_missing_and_extra_fields) {
 TEST(rejects_bad_numbers) {
     CHECK_EQ(errorLine("R 0xZZ\n"), 1);
     CHECK_EQ(errorLine("R -5\n"), 1);
-    CHECK_EQ(errorLine("W 0x10 256\n"), 1);                // a byte is at most 0xFF
-    CHECK_EQ(errorLine("R 0x100000000\n"), 1);             // more than 32 bits
-    CHECK_EQ(errorLine("R 0xFFFF\nR 0x10000\n", 16), 2);   // wider than the address width
+    CHECK_EQ(errorLine("W 0x10 256\n"), 1);
+    CHECK_EQ(errorLine("R 0x100000000\n"), 1);
+    CHECK_EQ(errorLine("R 0xFFFF\nR 0x10000\n", 16), 2);
 }
 
 TEST(loads_every_sample_trace) {
@@ -544,10 +515,9 @@ TEST(same_seed_gives_the_same_trace) {
     CHECK(TraceGenerator(config, 7).random() != TraceGenerator(config, 8).random());
 }
 
-// The smallest memory allowed (twice the cache) must not change what the traces do.
 TEST(builtins_keep_their_shape_in_the_smallest_memory) {
     CacheConfig config;
-    config.addressBits = 7;  // 128 bytes of memory behind a 64-byte cache
+    config.addressBits = 7;
     const TraceGenerator generator(config);
     for (const NamedTrace& trace : generator.builtins()) {
         for (const MemRequest& request : trace.requests) CHECK(request.address < config.memorySize());
@@ -557,9 +527,6 @@ TEST(builtins_keep_their_shape_in_the_smallest_memory) {
         CHECK_EQ(runThrough(kind, config, generator.sequential()).misses, 2 * config.numBlocks());
     }
 
-    // Cold blocks never land on hot blocks, even when memory is too small to use each one
-    // only once. The same seed makes the same hot/cold choices whatever the memory size, so
-    // a roomy memory shows which requests are the cold ones.
     CacheConfig roomy = config;
     roomy.addressBits = 16;
     const std::size_t hotBlocks = config.numSets() * (config.associativity / 2);
@@ -572,18 +539,17 @@ TEST(builtins_keep_their_shape_in_the_smallest_memory) {
     }
 }
 
-// 25 requests per hot block and 12 per cache block, at least 200 and at most 20,000.
 TEST(hot_cold_and_random_grow_with_the_cache) {
     CacheConfig config;
     CHECK_EQ(TraceGenerator(config).hotCold().size(), 200);
     CHECK_EQ(TraceGenerator(config).random().size(), 200);
 
-    config.cacheSize = 1024;  // 256 blocks, 128 of them hot
+    config.cacheSize = 1024;
     CHECK_EQ(TraceGenerator(config).hotCold().size(), 25 * 128);
     CHECK_EQ(TraceGenerator(config).random().size(), 12 * 256);
 
     config.cacheSize = 65536;
-    config.addressBits = 17;  // memory must be at least twice the cache
+    config.addressBits = 17;
     CHECK_EQ(TraceGenerator(config).hotCold().size(), 20000);
     CHECK_EQ(TraceGenerator(config).random().size(), 20000);
 }
@@ -601,7 +567,6 @@ TEST(builtins_are_the_five_from_the_design_plan) {
 // ======== Simulator and options ========
 
 namespace {
-
 std::vector<MemRequest> reads(const std::vector<Address>& addresses) {
     std::vector<MemRequest> trace;
     for (Address address : addresses) trace.push_back(MemRequest::read(address));
@@ -616,7 +581,7 @@ std::string errorFor(const std::vector<std::string>& args) {
     return testing::thrownMessage([&] { parseOptions(args); });
 }
 
-}  // namespace
+}
 
 // ---- Simulator ----
 
@@ -645,24 +610,23 @@ TEST(step_sends_the_same_request_to_every_cache) {
     CHECK(second[0].hit);
     CHECK(second[1].hit);
     CHECK(sim.finished());
-    CHECK_EQ(sim.history().size(), 2);  // history keeps every step
+    CHECK_EQ(sim.history().size(), 2);
     CHECK(!sim.history()[0][1].hit);
     CHECK(sim.history()[1][1].hit);
 }
 
-// The sample traces state their expected results in comments; check that those are true.
 TEST(lru_wins_sample_trace) {
     Simulator sim(CacheConfig{}, sampleTrace("lru-wins.trace"));
     sim.run();
-    CHECK_EQ(sim.cache(0).stats().hits, 1);  // FIFO
-    CHECK_EQ(sim.cache(1).stats().hits, 2);  // LRU
+    CHECK_EQ(sim.cache(0).stats().hits, 1);
+    CHECK_EQ(sim.cache(1).stats().hits, 2);
 }
 
 TEST(fifo_wins_sample_trace) {
     Simulator sim(CacheConfig{}, sampleTrace("fifo-wins.trace"));
     sim.run();
-    CHECK_EQ(sim.cache(0).stats().hits, 4);  // FIFO
-    CHECK_EQ(sim.cache(1).stats().hits, 1);  // LRU
+    CHECK_EQ(sim.cache(0).stats().hits, 4);
+    CHECK_EQ(sim.cache(1).stats().hits, 1);
 }
 
 TEST(write_back_sample_trace) {
@@ -675,7 +639,6 @@ TEST(write_back_sample_trace) {
     }
 }
 
-// From the design plan: hits plus misses equals accesses after every trace.
 TEST(counters_add_up_on_every_builtin_trace) {
     const CacheConfig config;
     for (const NamedTrace& trace : TraceGenerator(config).builtins()) {
@@ -691,7 +654,6 @@ TEST(counters_add_up_on_every_builtin_trace) {
     }
 }
 
-// With 1 way a block has only one possible line, so the policy never gets a choice.
 TEST(direct_mapped_fifo_and_lru_are_identical) {
     CacheConfig config;
     config.associativity = 1;
@@ -706,12 +668,10 @@ TEST(direct_mapped_fifo_and_lru_are_identical) {
     CHECK_EQ(sim.cache(0).stats().writeBacks, sim.cache(1).stats().writeBacks);
 }
 
-// One policy's write-backs must never change what the other policy loads.
 TEST(each_cache_has_its_own_memory) {
-    CacheConfig config;  // a single set of 2 lines
+    CacheConfig config;
     config.cacheSize = 8;
     config.associativity = 2;
-    // A B A C: FIFO evicts the dirty A, LRU evicts the clean B.
     const std::vector<MemRequest> trace{MemRequest::write(0x00, 0x7F), MemRequest::read(0x04),
                                         MemRequest::read(0x00), MemRequest::read(0x08)};
     Simulator sim(config, trace);
@@ -749,7 +709,7 @@ TEST(step_after_the_end_throws) {
     sim.step();
     CHECK(sim.finished());
     CHECK_THROWS(sim.step(), std::logic_error);
-    CHECK(Simulator(CacheConfig{}, {}).finished());  // an empty trace
+    CHECK(Simulator(CacheConfig{}, {}).finished());
 }
 
 TEST(rejects_bad_requests_configs_and_policy_lists) {
@@ -778,10 +738,10 @@ TEST(reads_cache_settings_and_the_trace_choice) {
 
 TEST(rejects_unknown_flags_and_bad_values) {
     CHECK(contains(errorFor({"--cahce", "64"}), "--cahce"));
-    CHECK(contains(errorFor({"--cache"}), "--cache"));  // no value
+    CHECK(contains(errorFor({"--cache"}), "--cache"));
     CHECK(contains(errorFor({"--ways", "four"}), "four"));
     CHECK(contains(errorFor({"--cache", "-64"}), "-64"));
-    CHECK(!errorFor({"--address-bits", "4294967312"}).empty());  // must not wrap around to 16
+    CHECK(!errorFor({"--address-bits", "4294967312"}).empty());
 }
 
 TEST(rejects_invalid_cache_settings) {
@@ -793,7 +753,7 @@ TEST(rejects_invalid_cache_settings) {
 TEST(rejects_a_bad_trace_choice) {
     const std::string message = errorFor({"--builtin", "nope"});
     CHECK(contains(message, "nope"));
-    CHECK(contains(message, "hot-cold"));  // lists the choices
+    CHECK(contains(message, "hot-cold"));
     CHECK(!errorFor({"--trace", "a.trace", "--builtin", "random"}).empty());
 }
 

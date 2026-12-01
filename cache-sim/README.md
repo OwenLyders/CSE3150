@@ -47,7 +47,7 @@ Both programs take the same flags:
 | `--trace FILE` / `--builtin NAME` | which trace to run | all built-ins (CLI), first built-in (GUI) |
 
 Main memory (2^address-bits bytes) must be at least twice the cache. The GUI draws caches of
-up to 32 blocks (8 rows of 4 lines); the CLI takes any valid setting. Use 2 or more ways for
+up to 8 sets of 8 lines; the CLI takes any valid setting. Use 2 or more ways for
 the demo: with 1 way a block has only one possible line, so FIFO and LRU always behave the same.
 
 ### GUI keys
@@ -55,16 +55,16 @@ the demo: with 1 way a block has only one possible line, so FIFO and LRU always 
 | Key | Action |
 |---|---|
 | Space | Step one request (pauses playback) |
-| P | Play or pause (at the end of a trace, plays it again from the start) |
-| Up / Down | Faster or slower playback (0.5 to 128 requests per second) |
+| P | Play or pause |
+| Up / Down | Faster or slower playback (1 to 64 requests per second) |
 | R | Reset to the start of the trace |
 | T | Next trace (a `--trace` file comes first, then the five built-ins) |
 | Esc | Quit |
 
-The top bar shows the current request with its address bits colored by field: tag in blue,
-set index in lavender, offset in cyan. The same colors mark the tag, the current set and the
-byte at the offset in each cache grid. The touched line is outlined green for a hit or red for
-a miss, and an amber outline marks the line each policy will evict next.
+The window is black and white. The top lines show the current request and its tag, set and
+offset. Each cache shows its hits, misses and hit rate, whether the last request was a hit or
+a miss, and one box per line with the tag inside. A thick outline marks the line the last
+request used, and `*` marks a line that has been written to.
 
 ## Traces
 
@@ -105,7 +105,7 @@ src/core/   no graphics code; the CLI, GUI and tests all build on it
   Trace        TraceReader (files), TraceGenerator (the five built-ins)
   Simulator.h  one trace, one cache per policy: step(), run(), reset(); the command-line flags
 src/cli/    main.cpp
-src/gui/    main.cpp: App (playback state), Renderer (drawing), the window and keys
+src/gui/    main.cpp: drawing, the window and keys
 tests/      tests.cpp
 traces/     sample .trace files
 assets/     JetBrains Mono font (SIL Open Font License, see JetBrainsMono-OFL.txt)
@@ -138,7 +138,7 @@ FIFO wins), direct-mapped FIFO and LRU behaving identically, hits + misses = acc
 trace, and trace parsing with line numbers.
 
 The plan's manual check, "the GUI and CLI report the same counts": run
-`cachesim_gui --trace traces/lru-wins.trace` to the end and compare the bottom bar with
+`cachesim_gui --trace traces/lru-wins.trace` to the end and compare the counters with
 `cachesim_cli --trace traces/lru-wins.trace`.
 
 ## Choices made where the plan was open

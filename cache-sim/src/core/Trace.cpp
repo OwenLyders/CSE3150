@@ -6,8 +6,6 @@
 #include <sstream>
 
 namespace {
-
-// The whitespace-separated words of a line, ignoring everything from '#' on.
 std::vector<std::string> wordsOf(const std::string& line) {
     std::istringstream stream(line.substr(0, line.find('#')));
     std::vector<std::string> words;
@@ -29,9 +27,7 @@ const Builtin kBuiltins[] = {
     {"random", "Uniform random addresses over 4x the cache size, fixed seed", &TraceGenerator::random},
 };
 
-// A number in [0, n). std::mt19937 gives the same sequence on every platform but
-// std::uniform_int_distribution does not, so take the remainder ourselves. Draw into named
-// variables, one per statement, to keep the order of draws fixed.
+// A random number in [0, n), the same on every platform.
 std::size_t below(std::mt19937& rng, std::size_t n) {
     return static_cast<std::size_t>(rng()) % n;
 }
@@ -44,12 +40,11 @@ MemRequest readOrWrite(std::mt19937& rng, Address address) {
     return MemRequest::write(address, value);
 }
 
-// Long enough to get past warm-up, without letting huge caches make huge traces.
 std::size_t traceLength(std::size_t perUnit, std::size_t units) {
     return std::clamp<std::size_t>(perUnit * units, 200, 20000);
 }
 
-}  // namespace
+}
 
 // ---- TraceReader ----
 
@@ -95,8 +90,6 @@ std::vector<MemRequest> TraceReader::parse(std::istream& in, const std::string& 
 
 // ---- TraceGenerator ----
 
-// validate() guarantees memory is at least twice the cache, which keeps every address below
-// inside main memory.
 TraceGenerator::TraceGenerator(const CacheConfig& config, std::uint32_t seed) : config_(config), seed_(seed) {
     config_.validate();
 }
@@ -113,7 +106,6 @@ std::vector<MemRequest> TraceGenerator::smallLoop() const {
     std::vector<MemRequest> trace;
     for (std::size_t pass = 0; pass < 8; ++pass) {
         for (std::size_t block = 0; block < config_.numBlocks(); ++block) {
-            // Each pass reads a different byte of the block, which still hits.
             const std::size_t offset = pass % config_.blockSize;
             trace.push_back(MemRequest::read(static_cast<Address>(block * config_.blockSize + offset)));
         }
@@ -122,7 +114,7 @@ std::vector<MemRequest> TraceGenerator::smallLoop() const {
 }
 
 std::vector<MemRequest> TraceGenerator::oversizedLoop() const {
-    const std::size_t stride = config_.numSets() * config_.blockSize;  // blocks this far apart share a set
+    const std::size_t stride = config_.numSets() * config_.blockSize;
     std::vector<MemRequest> trace;
     for (std::size_t pass = 0; pass < 16; ++pass) {
         for (std::size_t block = 0; block <= config_.associativity; ++block) {
@@ -135,16 +127,15 @@ std::vector<MemRequest> TraceGenerator::oversizedLoop() const {
 std::vector<MemRequest> TraceGenerator::hotCold() const {
     std::mt19937 rng(seed_);
     const std::size_t hotPerSet = std::max<std::size_t>(1, config_.associativity / 2);
-    const std::size_t hotBlocks = config_.numSets() * hotPerSet;  // blocks 0 .. hotBlocks-1 are hot
-    const std::size_t coldBlocks = config_.memorySize() / config_.blockSize - hotBlocks;  // all the rest
+    const std::size_t hotBlocks = config_.numSets() * hotPerSet;
+    const std::size_t coldBlocks = config_.memorySize() / config_.blockSize - hotBlocks;
     const std::size_t count = traceLength(25, hotBlocks);
 
     std::vector<MemRequest> trace;
     std::size_t coldReads = 0;
     for (std::size_t i = 0; i < count; ++i) {
-        const bool hot = below(rng, 4) != 0;  // 3 in 4 requests
+        const bool hot = below(rng, 4) != 0;
         if (!hot) {
-            // The next cold block. Only a tiny memory runs out and starts reusing them.
             const std::size_t block = hotBlocks + coldReads % coldBlocks;
             trace.push_back(MemRequest::read(static_cast<Address>(block * config_.blockSize)));
             ++coldReads;
